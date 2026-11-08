@@ -1,8 +1,11 @@
 import sys
 
 from PyQt6 import uic
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QWidget
 from register import RegisterWindow
+from catalog import CatalogWindow
 
 import test_data
 
@@ -11,6 +14,10 @@ class LoginWindow(QWidget):
     def __init__(self):
         super().__init__()
         uic.loadUi('login.ui', self)
+        with open('style.qss', encoding='utf-8') as f:
+            self.setStyleSheet(f.read())
+        logo = QPixmap('logo.png')
+        self.label.setPixmap(logo.scaledToHeight(150, Qt.TransformationMode.SmoothTransformation))
         self.registerBtn.clicked.connect(self.open_register)
         self.loginBtn.clicked.connect(self.login)
         self.forgotBtn.clicked.connect(self.forgot_password)
@@ -30,8 +37,10 @@ class LoginWindow(QWidget):
             if found is None or found['password'] != password:
                 raise ValueError('неверный логин или пароль')
 
-            self.errorLabel.setStyleSheet('color: green;')
-            self.errorLabel.setText('Вы вошли: ' + found['name'])
+            self.catalog = CatalogWindow(found)
+            self.catalog.show()
+            self.close()
+
         except ValueError as error:
             self.errorLabel.setStyleSheet('color: red;')
             self.errorLabel.setText('Ошибка: ' + str(error))
@@ -41,8 +50,9 @@ class LoginWindow(QWidget):
         self.errorLabel.setText('Обратитесь к администратору приюта')
 
     def open_register(self):
-        self.register_window = RegisterWindow()
+        self.register_window = RegisterWindow(self)
         self.register_window.show()
+        self.hide()
 
 
 if __name__ == '__main__':
