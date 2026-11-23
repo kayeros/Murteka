@@ -201,3 +201,54 @@ QScrollBar::handle:vertical:hover { background: #2E659C; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
 QScrollBar::handle:horizontal { background: #C4D1E1; border-radius: 4px; min-width: 30px; }
+
+/* --- ЖЕСТКИЕ СТИЛИ ДЛЯ БОКОВОГО МЕНЮ --- */
+
+/* Фон самого меню */
+QWidget#sidebarFrame {
+    background-color: #FFFFFF;
+    border-right: 1px solid #E5E7EB;
+}
+
+/* Кнопки меню */
+QWidget#sidebarFrame QPushButton {
+    background-color: transparent; /* Прозрачный фон */
+    color: #4B5563; /* Серый текст */
+    text-align: left; /* Текст слева */
+    padding-left: 20px;
+    border: none;
+    border-radius: 8px;
+    font-weight: normal;
+    font-size: 14px;
+}
+
+/* При наведении */
+QWidget#sidebarFrame QPushButton:hover {
+    background-color: #F3F4F6; /* Светло-серый */
+    color: #2E659C; /* Синий текст */
+}
+
+/* Нажатая (активная) кнопка */
+QWidget#sidebarFrame QPushButton:checked {
+    background-color: #EFF6FF; /* Голубой фон */
+    color: #2E659C;
+    font-weight: bold;
+}
+
+/* Стиль для лейбла "Муртека" в меню */
+QWidget#sidebarFrame QLabel#logo{
+    color: #2E659C;
+    font-size: 18px;
+    font-weight: bold;
+    padding: 10px 20px;
+}
+
+/* Стиль для кнопки "Выйти" (если она в меню) */
+QWidget#sidebarFrame QPushButton#logoutBtn {
+    background-color: transparent;
+    color: #F0745D; /* Красный */
+    border: none;
+}
+QWidget#sidebarFrame QPushButton#logoutBtn:hover {
+    background-color: #FEE2E2;
+}

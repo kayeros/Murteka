@@ -14,7 +14,8 @@ class ShelterWindow(QMainWindow):
     def __init__(self, user):
         super().__init__()
         uic.loadUi('shelter.ui', self)
-
+        with open('style.qss', encoding='utf-8') as f:
+            self.setStyleSheet(f.read())
         self.user = user
 
         self.setWindowTitle("Муртека: Кабинет приюта")
@@ -43,7 +44,7 @@ class ShelterWindow(QMainWindow):
         self.shelterPhoneLabel.setText(f"Тел: {self.user['phone']}")
 
         current_dir = os.path.dirname(os.path.abspath(__file__))
-        logo_file = os.path.join(current_dir, 'logo.jpg')
+        logo_file = os.path.join(current_dir, 'logo.png')
 
         if os.path.exists(logo_file) and hasattr(self, 'pic'):
             pixmap = QPixmap(logo_file)
