@@ -1,0 +1,135 @@
+import sys
+import os
+from PyQt6 import uic
+from PyQt6.QtWidgets import QApplication, QMainWindow
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import Qt
+import test_data
+from review import ReviewWindow  # Окно отзывов Вероники
+from catalog import CatalogWindow  # Чтобы вернуться назад
+
+
+class SheltersWindow(QMainWindow):
+    def __init__(self, user):
+        super().__init__()
+        uic.loadUi('shelters_catalog.ui', self)
+
+        # Подключаем стили
+        if os.path.exists('style.qss'):
+            with open('style.qss', encoding='utf-8') as f:
+                self.setStyleSheet(f.read())
+
+        self.user = user
+        self.setWindowTitle("Муртека: Приюты")
+        pixmap_logo = QPixmap('logo.png')
+        self.icon.setPixmap(pixmap_logo)
+        self.icon.setPixmap(pixmap_logo.scaled(
+            50, 50,
+            Qt.AspectRatioMode.KeepAspectRatio, # Сохранять пропорции
+            Qt.TransformationMode.SmoothTransformation # Делать картинку гладкой
+        ))
+
+        # Выводим имя пользователя в меню
+        self.shelterNameLabel.setText(self.user['name'])
+
+        # Подсвечиваем активную кнопку меню
+        self.btnShelters.setCheckable(True)
+        self.btnShelters.setChecked(True)
+
+        # Загружаем список приютов
+        self.load_shelters()
+
+        # Подключаем клик по списку к функции показа информации
+        self.sheltersList.itemClicked.connect(self.show_shelter_info)
+
+        # Подключаем кнопку "Оставить отзыв"
+        self.reviewBtn.clicked.connect(self.open_review)
+
+        # Подключаем кнопку "Главная" (возврат в каталог)
+        self.btnCatalog.clicked.connect(self.go_to_catalog)
+
+        # Подключаем кнопку "Мои заявки" (если нужно, или можно оставить заглушку)
+        self.btnMyApplications.clicked.connect(self.go_to_catalog)  # Пока просто возвращает в каталог
+
+        # Подключаем кнопку "Выйти"
+        self.logoutBtn.clicked.connect(self.logout)
+
+    def load_shelters(self):
+        """Загружает список всех приютов в QListWidget"""
+        self.sheltersList.clear()
+        self.shelter_ids = []  # Для хранения ID приютов
+
+        for user in test_data.USERS:
+            if user['role'] == 'shelter':
+                # Добавляем название в список
+                self.sheltersList.addItem(user['name'])
+                # Запоминаем ID
+                self.shelter_ids.append(user['id'])
+
+        # Если есть приюты, автоматически выбираем первый
+        if self.sheltersList.count() > 0:
+            self.sheltersList.setCurrentRow(0)
+            self.show_shelter_info(self.sheltersList.item(0))
+
+    def show_shelter_info(self, item):
+        """Показывает информацию о выбранном приюте в правой карточке"""
+        row = self.sheltersList.currentRow()
+        if row == -1: return
+
+        shelter_id = self.shelter_ids[row]
+        shelter = test_data.find_by_id(test_data.USERS, shelter_id)
+
+        if shelter:
+            # 1. Название и телефон
+            self.shelterNameLabel_content.setText(shelter['name'])
+            self.phoneLabel.setText(f"Тел: {shelter['phone']}")
+
+            # 2. Считаем средний рейтинг
+            ratings = [r['rating'] for r in test_data.REVIEWS if r['shelter_id'] == shelter_id]
+            if ratings:
+                avg = sum(ratings) / len(ratings)
+                self.ratingLabel.setText(f"Рейтинг: {avg:.1f} ★")
+            else:
+                self.ratingLabel.setText("Рейтинг: нет отзывов")
+
+            # 3. Загружаем логотип
+            logo_file = f"shelter_{shelter['id']}.png"
+            if os.path.exists(logo_file):
+                pixmap = QPixmap(logo_file)
+                self.shelterLogo.setPixmap(pixmap.scaled(150, 150, Qt.AspectRatioMode.KeepAspectRatio))
+            else:
+                self.shelterLogo.setText("Нет логотипа")
+
+            # 4. Реквизиты (если мы их добавили в test_data, иначе заглушка)
+            # Если у тебя в test_data есть поле 'reqs', раскомментируй строку ниже:
+            # self.reqsLabel.setText(f"Помощь: {shelter.get('reqs', 'Не указаны')}")
+            self.reqsLabel.setText("Помощь: перевод по номеру телефона")
+
+    def open_review(self):
+        """Открывает окно отзывов для выбранного приюта"""
+        row = self.sheltersList.currentRow()
+        if row != -1:
+            shelter_id = self.shelter_ids[row]
+            self.review_window = ReviewWindow(self.user, shelter_id)
+            self.review_window.show()
+
+    def go_to_catalog(self):
+        """Возврат в окно каталога"""
+        self.catalog_window = CatalogWindow(self.user)
+        self.catalog_window.show()
+        self.close()
+
+    def logout(self):
+        """Выход (возврат на окно входа)"""
+        # Здесь должен быть импорт окна LoginWindow
+        # from login import LoginWindow
+        # self.login_window = LoginWindow()
+        # self.login_window.show()
+        self.close()
+
+
+if __name__ == '__main__':
+    app = QApplication(sys.argv)
+    ex = SheltersWindow(test_data.USERS[2])  # USERS[2] - это Иван Петров (пользователь)
+    ex.show()
+    sys.exit(app.exec())
