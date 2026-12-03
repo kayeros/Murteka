@@ -13,7 +13,6 @@ from review import ReviewWindow
 from shelter import ShelterWindow
 
 def make_rounded_pixmap(pixmap, width, height, radius=12):
-    """Масштабирует картинку под width×height и скругляет углы."""
     scaled = pixmap.scaled(
         width, height,
         Qt.AspectRatioMode.KeepAspectRatioByExpanding,
@@ -59,6 +58,8 @@ def make_placeholder_pixmap(width, height, radius=12):
 
     return result
 
+
+
 class CatalogWindow(QMainWindow):
     def __init__(self, user):
         super().__init__()
@@ -69,15 +70,35 @@ class CatalogWindow(QMainWindow):
             with open('style.qss', encoding='utf-8') as f:
                 self.setStyleSheet(f.read())
 
+        # Настройка бокового меню
+        # Делаем все кнопки меню "переключаемыми" (checkable)
+        self.btnCatalog.setCheckable(True)
+        self.btnShelters.setCheckable(True)
+        self.btnMyPets.setCheckable(True)
+        # Подсвечиваем "Главную" по умолчанию
+        self.btnCatalog.setChecked(True)
+
+        self.btnCatalog.clicked.connect(lambda: self.switch_tab(self.btnCatalog))
+        self.btnShelters.clicked.connect(lambda: self.switch_tab(self.btnShelters))
+        self.btnMyPets.clicked.connect(lambda: self.switch_tab(self.btnCatalog))
         self.user = user
 
-        # 2. Настройка видимости кнопок в зависимости от роли
+        pixmap_logo = QPixmap('logo.png')
+        self.icon.setPixmap(pixmap_logo)
+        self.icon.setPixmap(pixmap_logo.scaled(
+            50, 50,
+            Qt.AspectRatioMode.KeepAspectRatio, # Сохранять пропорции
+            Qt.TransformationMode.SmoothTransformation # Делать картинку гладкой
+        ))
+
         if self.user['role'] == 'shelter':
             self.rentBtn.setVisible(False)  # Приюту не нужно брать на опеку
             self.adoptBtn.setVisible(False)  # Приюту не нужно усыновлять
             self.btnMyApplications.setVisible(False)
         else:
-            self.shelterBtn.setVisible(False)  # Пользователь не заходит в кабинет приюта
+            self.btnMyPets.setVisible(False)
+            self.btnStats.setVisible(False)
+            self.btnRequests.setVisible(False)
 
         # 3. Подключение сигналов фильтров
         self.searchEdit.textChanged.connect(self.load_pets)
@@ -94,11 +115,21 @@ class CatalogWindow(QMainWindow):
         self.rentBtn.clicked.connect(self.open_rental)
         self.adoptBtn.clicked.connect(self.open_adoption)
 
-        role_text = "Пользователь" if self.user['role'] == 'user' else "Приют"
-        self.nameLabel.setText(f"{self.user['name']} ({role_text})")
+        self.shelterNameLabel.setText(f"{self.user['name']}")
 
         # 5. Первичная загрузка
         self.load_pets()
+
+    def switch_tab(self, active_btn):
+        # Снимаем выделение со всех кнопок
+        self.btnCatalog.setChecked(False)
+        self.btnShelters.setChecked(False)
+        self.btnMyPets.setChecked(False)
+        self.btnRequests.setChecked(False)
+        self.btnStats.setChecked(False)
+        # Включаем выделение на нажатой
+        active_btn.setChecked(True)
+        # Тут в будущем нужно прописать логику смены страниц
 
     def load_pets(self):
         """Заполняет таблицу petsTable питомцами с учетом фильтров"""
@@ -106,11 +137,14 @@ class CatalogWindow(QMainWindow):
         row = 0
         search = self.searchEdit.text().strip().lower()
 
-        # --- УВЕЛИЧЕННЫЕ РАЗМЕРЫ ---
-        PHOTO_W = 140
-        PHOTO_H = 160
-        ROW_HEIGHT = 170  # 160px фото + 10px отступы
+        # --- РАЗМЕРЫ ---
+        PHOTO_W = 120
+        PHOTO_H = 120
+        ROW_HEIGHT = 130  # Высота строки чуть больше фото
         RADIUS = 12
+
+        # Выравнивание по левому краю, но ПО ЦЕНТРУ по вертикали
+        align_center_left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 
         for pet in test_data.PETS:
             # Фильтры
@@ -144,29 +178,25 @@ class CatalogWindow(QMainWindow):
             photo_item.setData(Qt.ItemDataRole.UserRole, pet['id'])
             self.petsTable.setItem(row, 0, photo_item)
 
-            # --- ОСТАЛЬНЫЕ КОЛОНКИ (С ВЫРАВНИВАНИЕМ К ВЕРХУ) ---
-            # Создаем переменную для выравнивания: влево и вверх
-            align_top_left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
-
+            # --- ОСТАЛЬНЫЕ КОЛОНКИ ---
             # Кличка
             name_item = QTableWidgetItem(pet['name'])
-            name_item.setTextAlignment(align_top_left)
+            name_item.setTextAlignment(align_center_left)
             self.petsTable.setItem(row, 1, name_item)
 
             # Порода
             breed_item = QTableWidgetItem(f"{pet['kind']}, {pet['breed']}")
-            breed_item.setTextAlignment(align_top_left)
+            breed_item.setTextAlignment(align_center_left)
             self.petsTable.setItem(row, 2, breed_item)
 
             # Возраст
             age_item = QTableWidgetItem(f"{pet['age']} г.")
-            age_item.setTextAlignment(align_top_left)
+            age_item.setTextAlignment(align_center_left)
             self.petsTable.setItem(row, 3, age_item)
 
             # Обо мне (Описание)
             desc_item = QTableWidgetItem(pet['description'])
-            # Для описания можно добавить Wrap (перенос текста), чтобы он не уходил за край
-            desc_item.setTextAlignment(align_top_left | Qt.TextFlag.TextWordWrap)
+            desc_item.setTextAlignment(align_center_left | Qt.TextFlag.TextWordWrap)
             self.petsTable.setItem(row, 4, desc_item)
 
             self.petsTable.setRowHeight(row, ROW_HEIGHT)
@@ -175,8 +205,7 @@ class CatalogWindow(QMainWindow):
         # --- НАСТРОЙКА ШИРИНЫ КОЛОНОК ---
         header = self.petsTable.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        # Делаем колонку чуть шире фото (120 + 30 = 150px)
-        self.petsTable.setColumnWidth(0, PHOTO_W + 30)
+        self.petsTable.setColumnWidth(0, PHOTO_W + 30) # Чуть шире фото
 
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)

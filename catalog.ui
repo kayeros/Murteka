@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>1170</width>
-    <height>851</height>
+    <height>800</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -38,18 +38,24 @@
    <widget class="QWidget" name="layoutWidget">
     <property name="geometry">
      <rect>
-      <x>-2</x>
-      <y>2</y>
-      <width>1151</width>
-      <height>781</height>
+      <x>2</x>
+      <y>6</y>
+      <width>1159</width>
+      <height>772</height>
      </rect>
     </property>
-    <layout class="QHBoxLayout" name="horizontalLayout_9">
+    <layout class="QHBoxLayout" name="horizontalLayout_2">
      <item>
       <widget class="QWidget" name="sidebarFrame" native="true">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
        <property name="minimumSize">
         <size>
-         <width>220</width>
+         <width>260</width>
          <height>220</height>
         </size>
        </property>
@@ -57,37 +63,77 @@
         <property name="geometry">
          <rect>
           <x>10</x>
-          <y>10</y>
-          <width>201</width>
-          <height>621</height>
+          <y>11</y>
+          <width>241</width>
+          <height>751</height>
          </rect>
         </property>
-        <layout class="QVBoxLayout" name="verticalLayout_2">
+        <layout class="QVBoxLayout" name="verticalLayout_4">
          <item>
           <layout class="QVBoxLayout" name="verticalLayout">
            <item>
-            <widget class="QLabel" name="logo">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
+            <layout class="QHBoxLayout" name="horizontalLayout">
+             <property name="spacing">
+              <number>7</number>
              </property>
-             <property name="maximumSize">
-              <size>
-               <width>16777215</width>
-               <height>60</height>
-              </size>
+             <property name="leftMargin">
+              <number>10</number>
              </property>
-             <property name="text">
-              <string>Муртека</string>
+             <property name="topMargin">
+              <number>10</number>
              </property>
-            </widget>
+             <property name="bottomMargin">
+              <number>10</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="icon">
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="logo">
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                 <horstretch>0</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>16777215</width>
+                 <height>60</height>
+                </size>
+               </property>
+               <property name="text">
+                <string>Муртека</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="horizontalSpacer_2">
+               <property name="orientation">
+                <enum>Qt::Horizontal</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>40</width>
+                 <height>20</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
            </item>
            <item>
             <widget class="QPushButton" name="btnCatalog">
              <property name="text">
               <string>Главная</string>
+             </property>
+             <property name="icon">
+              <iconset>
+               <normaloff>icon-home.png</normaloff>icon-home.png</iconset>
              </property>
             </widget>
            </item>
@@ -96,12 +142,20 @@
              <property name="text">
               <string>Мои заявки</string>
              </property>
+             <property name="icon">
+              <iconset>
+               <normaloff>free-icon-paw-672716.png</normaloff>free-icon-paw-672716.png</iconset>
+             </property>
             </widget>
            </item>
            <item>
             <widget class="QPushButton" name="btnShelters">
              <property name="text">
               <string>О приютах</string>
+             </property>
+             <property name="icon">
+              <iconset>
+               <normaloff>icon-hand-holding-heart.png</normaloff>icon-hand-holding-heart.png</iconset>
              </property>
             </widget>
            </item>
@@ -110,6 +164,10 @@
              <property name="text">
               <string>Питомцы</string>
              </property>
+             <property name="icon">
+              <iconset>
+               <normaloff>free-icon-paw-672716.png</normaloff>free-icon-paw-672716.png</iconset>
+             </property>
             </widget>
            </item>
            <item>
@@ -117,12 +175,20 @@
              <property name="text">
               <string>Входящие заявки</string>
              </property>
+             <property name="icon">
+              <iconset>
+               <normaloff>icon-envelope.png</normaloff>icon-envelope.png</iconset>
+             </property>
             </widget>
            </item>
            <item>
             <widget class="QPushButton" name="btnStats">
              <property name="text">
-              <string>Статистика</string>
+              <string>Кабинет приюта</string>
+             </property>
+             <property name="icon">
+              <iconset>
+               <normaloff>icon-signal.png</normaloff>icon-signal.png</iconset>
              </property>
             </widget>
            </item>
@@ -142,19 +208,48 @@
           </spacer>
          </item>
          <item>
-          <widget class="QSplitter" name="splitter">
-           <property name="orientation">
-            <enum>Qt::Horizontal</enum>
+          <widget class="QFrame" name="profileCard">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>100</height>
+            </size>
            </property>
-           <widget class="QLabel" name="nameLabel">
-            <property name="text">
-             <string>Вы вошли</string>
+           <property name="frameShape">
+            <enum>QFrame::StyledPanel</enum>
+           </property>
+           <property name="frameShadow">
+            <enum>QFrame::Raised</enum>
+           </property>
+           <widget class="QWidget" name="layoutWidget">
+            <property name="geometry">
+             <rect>
+              <x>0</x>
+              <y>0</y>
+              <width>231</width>
+              <height>91</height>
+             </rect>
             </property>
-           </widget>
-           <widget class="QPushButton" name="pushButton">
-            <property name="text">
-             <string>Выйти</string>
-            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_2">
+             <item>
+              <widget class="QLabel" name="shelterNameLabel">
+               <property name="text">
+                <string>Вы вошли</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="logoutBtn">
+               <property name="text">
+                <string>Выйти</string>
+               </property>
+               <property name="icon">
+                <iconset>
+                 <normaloff>icon-exit.png</normaloff>icon-exit.png</iconset>
+               </property>
+              </widget>
+             </item>
+            </layout>
            </widget>
           </widget>
          </item>
@@ -163,174 +258,192 @@
       </widget>
      </item>
      <item>
-      <layout class="QGridLayout" name="gridLayout_3">
-       <item row="4" column="0" colspan="2">
-        <layout class="QHBoxLayout" name="horizontalLayout_8">
-         <item>
-          <spacer name="horizontalSpacer">
-           <property name="orientation">
-            <enum>Qt::Horizontal</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
+      <widget class="QWidget" name="contentWidget" native="true">
+       <property name="minimumSize">
+        <size>
+         <width>890</width>
+         <height>770</height>
+        </size>
+       </property>
+       <widget class="QWidget" name="layoutWidget">
+        <property name="geometry">
+         <rect>
+          <x>0</x>
+          <y>10</y>
+          <width>881</width>
+          <height>751</height>
+         </rect>
+        </property>
+        <layout class="QGridLayout" name="gridLayout_3">
+         <item row="4" column="0" colspan="2">
+          <layout class="QHBoxLayout" name="horizontalLayout_8">
+           <item>
+            <spacer name="horizontalSpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QPushButton" name="openBtn">
+             <property name="text">
+              <string>Открыть карточку</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="rentBtn">
+             <property name="text">
+              <string>Взять под опеку</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="adoptBtn">
+             <property name="text">
+              <string>Усыновить</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="refreshBtn">
+             <property name="text">
+              <string>Обновить</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item row="0" column="0">
+          <layout class="QHBoxLayout" name="horizontalLayout_6">
+           <item>
+            <widget class="QLabel" name="header">
+             <property name="text">
+              <string>Каталог питомцев</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item row="1" column="1">
+          <layout class="QHBoxLayout" name="horizontalLayout_7">
+           <item>
+            <widget class="QRadioButton" name="allRadio">
+             <property name="text">
+              <string>Все</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="catRadio">
+             <property name="text">
+              <string>Кошки</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="dogRadio">
+             <property name="text">
+              <string>Собаки</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QCheckBox" name="freeCheck">
+             <property name="text">
+              <string>Только свободные</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item row="1" column="0">
+          <layout class="QVBoxLayout" name="verticalLayout_3">
+           <item>
+            <widget class="QLineEdit" name="searchEdit">
+             <property name="placeholderText">
+              <string>Поиск по породе, кличке...</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item row="2" column="0" colspan="2">
+          <widget class="QTableWidget" name="petsTable">
+           <property name="minimumSize">
             <size>
-             <width>40</width>
-             <height>20</height>
+             <width>0</width>
+             <height>300</height>
             </size>
            </property>
-          </spacer>
-         </item>
-         <item>
-          <widget class="QPushButton" name="openBtn">
-           <property name="text">
-            <string>Открыть карточку</string>
+           <property name="editTriggers">
+            <set>QAbstractItemView::NoEditTriggers</set>
            </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="rentBtn">
-           <property name="text">
-            <string>Взять под опеку</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="adoptBtn">
-           <property name="text">
-            <string>Усыновить</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="refreshBtn">
-           <property name="text">
-            <string>Обновить</string>
-           </property>
-          </widget>
-         </item>
-        </layout>
-       </item>
-       <item row="0" column="0">
-        <layout class="QHBoxLayout" name="horizontalLayout_6">
-         <item>
-          <widget class="QLabel" name="pageTitle">
-           <property name="text">
-            <string>Каталог питомцев</string>
-           </property>
-          </widget>
-         </item>
-        </layout>
-       </item>
-       <item row="1" column="1">
-        <layout class="QHBoxLayout" name="horizontalLayout_7">
-         <item>
-          <widget class="QRadioButton" name="allRadio">
-           <property name="text">
-            <string>Все</string>
-           </property>
-           <property name="checked">
+           <property name="alternatingRowColors">
             <bool>true</bool>
            </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QRadioButton" name="catRadio">
-           <property name="text">
-            <string>Кошки</string>
+           <property name="selectionBehavior">
+            <enum>QAbstractItemView::SelectRows</enum>
            </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QRadioButton" name="dogRadio">
-           <property name="text">
-            <string>Собаки</string>
+           <property name="iconSize">
+            <size>
+             <width>150</width>
+             <height>150</height>
+            </size>
            </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QCheckBox" name="freeCheck">
-           <property name="text">
-            <string>Только свободные</string>
-           </property>
+           <attribute name="horizontalHeaderDefaultSectionSize">
+            <number>150</number>
+           </attribute>
+           <attribute name="horizontalHeaderStretchLastSection">
+            <bool>true</bool>
+           </attribute>
+           <attribute name="verticalHeaderVisible">
+            <bool>false</bool>
+           </attribute>
+           <row>
+            <property name="text">
+             <string>New Row</string>
+            </property>
+           </row>
+           <column>
+            <property name="text">
+             <string>Фото</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Кличка</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Порода</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Возраст</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Обо мне</string>
+            </property>
+           </column>
           </widget>
          </item>
         </layout>
-       </item>
-       <item row="1" column="0">
-        <layout class="QVBoxLayout" name="verticalLayout_3">
-         <item>
-          <widget class="QLineEdit" name="searchEdit">
-           <property name="placeholderText">
-            <string>Поиск по кличке...</string>
-           </property>
-          </widget>
-         </item>
-        </layout>
-       </item>
-       <item row="2" column="0" colspan="2">
-        <widget class="QTableWidget" name="petsTable">
-         <property name="minimumSize">
-          <size>
-           <width>0</width>
-           <height>300</height>
-          </size>
-         </property>
-         <property name="editTriggers">
-          <set>QAbstractItemView::NoEditTriggers</set>
-         </property>
-         <property name="alternatingRowColors">
-          <bool>true</bool>
-         </property>
-         <property name="selectionBehavior">
-          <enum>QAbstractItemView::SelectRows</enum>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>150</width>
-           <height>150</height>
-          </size>
-         </property>
-         <attribute name="horizontalHeaderDefaultSectionSize">
-          <number>150</number>
-         </attribute>
-         <attribute name="horizontalHeaderStretchLastSection">
-          <bool>true</bool>
-         </attribute>
-         <attribute name="verticalHeaderVisible">
-          <bool>false</bool>
-         </attribute>
-         <row>
-          <property name="text">
-           <string>New Row</string>
-          </property>
-         </row>
-         <column>
-          <property name="text">
-           <string>Фото</string>
-          </property>
-         </column>
-         <column>
-          <property name="text">
-           <string>Кличка</string>
-          </property>
-         </column>
-         <column>
-          <property name="text">
-           <string>Порода</string>
-          </property>
-         </column>
-         <column>
-          <property name="text">
-           <string>Возраст</string>
-          </property>
-         </column>
-         <column>
-          <property name="text">
-           <string>Обо мне</string>
-          </property>
-         </column>
-        </widget>
-       </item>
-      </layout>
+       </widget>
+      </widget>
      </item>
     </layout>
    </widget>
