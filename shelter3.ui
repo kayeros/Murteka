@@ -539,7 +539,7 @@ QTabBar::tab:selected {
 r</string>
           </property>
           <property name="currentIndex">
-           <number>1</number>
+           <number>0</number>
           </property>
           <property name="elideMode">
            <enum>Qt::ElideNone</enum>
@@ -729,7 +729,7 @@ r</string>
                 </widget>
                </item>
                <item>
-                <widget class="QPushButton" name="refreshBtn1">
+                <widget class="QPushButton" name="openRequestBtn">
                  <property name="font">
                   <font>
                    <pointsize>9</pointsize>
@@ -741,7 +741,7 @@ r</string>
                   <string notr="true"/>
                  </property>
                  <property name="text">
-                  <string>Обновить</string>
+                  <string>Открыть заявку</string>
                  </property>
                 </widget>
                </item>
