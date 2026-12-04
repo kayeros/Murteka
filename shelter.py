@@ -2,8 +2,7 @@ import sys
 import os
 import shutil
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QMainWindow, QMessageBox, QTableWidgetItem, QFileDialog, QHeaderView, \
-    QVBoxLayout, QFrame, QHBoxLayout, QLabel, QPushButton
+from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QFileDialog, QHeaderView, QVBoxLayout
 from PyQt6.QtGui import QPixmap, QPainter, QColor, QBrush
 from PyQt6.QtCore import Qt
 from PyQt6.QtCharts import QChart, QChartView, QPieSeries
@@ -20,86 +19,186 @@ class ShelterWindow(QMainWindow):
 
         self.setWindowTitle("Муртека: Кабинет приюта")
 
-        # Загрузка логотипа в меню (если есть)
+        # Загрузка логотипа в меню
         pixmap_logo = QPixmap('logo.png')
         if not pixmap_logo.isNull() and hasattr(self, 'icon'):
             self.icon.setPixmap(pixmap_logo.scaled(50, 50, Qt.AspectRatioMode.KeepAspectRatio,
                                                    Qt.TransformationMode.SmoothTransformation))
 
+            # Настройка бокового меню
+            # Делаем все кнопки меню "переключаемыми" (checkable)
+        self.btnCatalog.setCheckable(True)
+        self.btnShelters.setCheckable(True)
+        self.btnMyPets.setCheckable(True)
+        self.btnStats.setCheckable(True)
+
+        self.btnStats.setChecked(True)
+
+        self.btnCatalog.clicked.connect(lambda: self.switch_tab(self.btnCatalog))
+        self.btnShelters.clicked.connect(lambda: self.switch_tab(self.btnShelters))
+        self.btnMyPets.clicked.connect(lambda: self.switch_tab(self.btnCatalog))
+        # Настройка кнопок редактирования профиля
         if hasattr(self, 'editProfileBtn'):
-            self.editProfileBtn.clicked.connect(self.change_logo)
+            self.editProfileBtn.clicked.connect(self.toggle_edit_mode)
+
+        # Изначально поля профиля только для чтения
+        if hasattr(self, 'nameEdit'): self.nameEdit.setReadOnly(True)
+        if hasattr(self, 'phoneEdit'): self.phoneEdit.setReadOnly(True)
+        if hasattr(self, 'shelterInfo'): self.shelterInfo.setReadOnly(True)
+
+        # Подключаем кнопки действий
+        if hasattr(self, 'approveBtn'):
+            self.approveBtn.clicked.connect(self.approve_request)
+        if hasattr(self, 'rejectBtn'):
+            self.rejectBtn.clicked.connect(self.reject_request)
+
+        # Кнопки обновления
+        if hasattr(self, 'refreshBtn1'):
+            self.refreshBtn1.clicked.connect(self.load_all)  # Обновляем всё
+        if hasattr(self, 'refreshBtn2'):
+            self.refreshBtn2.clicked.connect(self.load_all)
+
+        self.shelterNameLabel.setText(f"{self.user['name']}")
+        # Загружаем все данные при старте
         self.load_all()
 
     def load_all(self):
         """Обновляет все данные на вкладке"""
         self.load_shelter_profile()
-        self.load_stats()
+        self.load_requests()
+        self.load_history()
 
-    def load_stats(self):
-        """Считает статистику и строит круговую диаграмму"""
+    def switch_tab(self, active_btn):
+        # Снимаем выделение со всех кнопок
+        self.btnCatalog.setChecked(False)
+        self.btnShelters.setChecked(False)
+        self.btnMyPets.setChecked(False)
+        self.btnRequests.setChecked(False)
+        self.btnStats.setChecked(False)
+        # Включаем выделение на нажатой
+        active_btn.setChecked(True)
+        # Тут в будущем нужно прописать логику смены страниц
+
+
+    # --- ФУНКЦИИ ДЛЯ ТАБЛИЦ ---
+
+    def load_requests(self):
+        """Загружает новые заявки (ожидают решения)"""
+        self.requestsTable.setRowCount(0)
+        self.requests_data = []  # Для хранения заявок, чтобы потом одобрить/отклонить
+        row = 0
         sid = self.user['id']
-        total = free = rented = adopted = 0
 
-        for pet in test_data.PETS:
-            if pet['shelter_id'] == sid:
-                total += 1
-                if pet['status'] == 'свободен':
-                    free += 1
-                elif pet['status'] == 'на опеке':
-                    rented += 1
-                elif pet['status'] == 'усыновлён':
-                    adopted += 1
+        # 1. Заявки на ОПЕКУ
+        for r in test_data.RENTALS:
+            pet = test_data.find_by_id(test_data.PETS, r['pet_id'])
+            if pet and pet['shelter_id'] == sid and r['status'] == 'ожидает':
+                person = test_data.find_by_id(test_data.USERS, r['user_id'])
+                self.requestsTable.insertRow(row)
+                self.requestsTable.setItem(row, 0, QTableWidgetItem("Опека"))
+                self.requestsTable.setItem(row, 1, QTableWidgetItem(pet['name']))
+                self.requestsTable.setItem(row, 2, QTableWidgetItem(person['name']))
+                self.requestsTable.setItem(row, 3, QTableWidgetItem(f"{r['date_from']} - {r['date_to']}"))
+                self.requestsTable.setItem(row, 4, QTableWidgetItem(r['status']))
+                self.requests_data.append(('rental', r))
+                row += 1
 
-        # --- Строим график ---
-        series = QPieSeries()
-        series.append("Свободны", free)
-        series.append("На опеке", rented)
-        series.append("Усыновлены", adopted)
+        # 2. Заявки на УСЫНОВЛЕНИЕ
+        for a in test_data.ADOPTIONS:
+            pet = test_data.find_by_id(test_data.PETS, a['pet_id'])
+            if pet and pet['shelter_id'] == sid and a['status'] == 'ожидает':
+                person = test_data.find_by_id(test_data.USERS, a['user_id'])
+                self.requestsTable.insertRow(row)
+                self.requestsTable.setItem(row, 0, QTableWidgetItem("Усыновление"))
+                self.requestsTable.setItem(row, 1, QTableWidgetItem(pet['name']))
+                self.requestsTable.setItem(row, 2, QTableWidgetItem(person['name']))
+                self.requestsTable.setItem(row, 3, QTableWidgetItem(f"Тел: {a['phone']}"))
+                self.requestsTable.setItem(row, 4, QTableWidgetItem(a['status']))
+                self.requests_data.append(('adoption', a))
+                row += 1
 
-        slices = series.slices()
-        if len(slices) >= 3:
-            slices[0].setBrush(QColor("#2A9D8F"))  # Зеленый
-            slices[1].setBrush(QColor("#E7BE96"))  # Бежевый
-            slices[2].setBrush(QColor("#F0745D"))  # Красный
+        # Настройка ширины колонок
+        header = self.requestsTable.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)  # Инфо растягивается
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
+        self.requestsTable.setColumnWidth(4, 120)
 
-        chart = QChart()
-        chart.addSeries(series)
-        chart.setTitle(f"Всего питомцев: {total}")
-        chart.legend().setAlignment(Qt.AlignmentFlag.AlignBottom)
-        chart.setBackgroundBrush(QBrush(QColor("#FFFFFF")))
-        chart.setBackgroundRoundness(10)
+    def load_history(self):
+        """Загружает рассмотренные заявки"""
+        self.historyTable.setRowCount(0)
+        row = 0
+        sid = self.user['id']
 
-        chart_view = QChartView(chart)
-        chart_view.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for r in test_data.RENTALS:
+            pet = test_data.find_by_id(test_data.PETS, r['pet_id'])
+            if pet and pet['shelter_id'] == sid and r['status'] != 'ожидает':
+                person = test_data.find_by_id(test_data.USERS, r['user_id'])
+                self.historyTable.insertRow(row)
+                self.historyTable.setItem(row, 0, QTableWidgetItem("Опека"))
+                self.historyTable.setItem(row, 1, QTableWidgetItem(pet['name']))
+                self.historyTable.setItem(row, 2, QTableWidgetItem(person['name']))
+                self.historyTable.setItem(row, 3, QTableWidgetItem(f"{r['date_from']} - {r['date_to']}"))
+                self.historyTable.setItem(row, 4, QTableWidgetItem(r['status']))
+                row += 1
 
-        if hasattr(self, 'chartContainer'):
-            if self.chartContainer.layout() is None:
-                layout = QVBoxLayout(self.chartContainer)
-                layout.setContentsMargins(0, 0, 0, 0)
-                self.chartContainer.setLayout(layout)
-            # Очищаем старый график перед добавлением нового
-            for i in reversed(range(self.chartContainer.layout().count())):
-                self.chartContainer.layout().itemAt(i).widget().setParent(None)
-            self.chartContainer.layout().addWidget(chart_view)
+        for a in test_data.ADOPTIONS:
+            pet = test_data.find_by_id(test_data.PETS, a['pet_id'])
+            if pet and pet['shelter_id'] == sid and a['status'] != 'ожидает':
+                person = test_data.find_by_id(test_data.USERS, a['user_id'])
+                self.historyTable.insertRow(row)
+                self.historyTable.setItem(row, 0, QTableWidgetItem("Усыновление"))
+                self.historyTable.setItem(row, 1, QTableWidgetItem(pet['name']))
+                self.historyTable.setItem(row, 2, QTableWidgetItem(person['name']))
+                self.historyTable.setItem(row, 3, QTableWidgetItem(f"Тел: {a['phone']}"))
+                self.historyTable.setItem(row, 4, QTableWidgetItem(a['status']))
+                row += 1
+
+        header = self.historyTable.horizontalHeader()
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+
+
+
+    # --- СТАТИСТИКА И ПРОФИЛЬ ---
 
     def load_shelter_profile(self):
         """Загружает имя, телефон и логотип приюта в визитку"""
-        # ИСПОЛЬЗУЕМ QLineEdit (nameEdit и phoneEdit)
         if hasattr(self, 'nameEdit'):
             self.nameEdit.setText(self.user['name'])
         if hasattr(self, 'phoneEdit'):
             self.phoneEdit.setText(self.user['phone'])
+
         current_dir = os.path.dirname(os.path.abspath(__file__))
         logo_file = os.path.join(current_dir, 'logo.png')
 
         if os.path.exists(logo_file) and hasattr(self, 'pic'):
             pixmap = QPixmap(logo_file)
             self.pic.setPixmap(
-                pixmap.scaled(100, 100, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                pixmap.scaled(170, 170, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
         elif hasattr(self, 'pic'):
             self.pic.setText("Логотип не найден")
 
-
+    def toggle_edit_mode(self):
+        """Переключает режимы: Редактирование <-> Просмотр"""
+        if self.nameEdit.isReadOnly():
+            # Включаем редактирование
+            self.nameEdit.setReadOnly(False)
+            self.phoneEdit.setReadOnly(False)
+            self.shelterInfo.setReadOnly(False)
+            self.editProfileBtn.setText("Сохранить")
+            self.editProfileBtn.setStyleSheet(
+                "background-color: #2A9D8F; color: white; border-radius: 8px; padding: 10px;")
+        else:
+            # Сохраняем и выключаем
+            self.nameEdit.setReadOnly(True)
+            self.phoneEdit.setReadOnly(True)
+            self.shelterInfo.setReadOnly(True)
+            self.editProfileBtn.setText("Редактировать карточку")
+            self.editProfileBtn.setStyleSheet("")  # Возвращаем стандартный стиль
+            if hasattr(self, 'errorLabel'):
+                self.errorLabel.setText("Данные сохранены!")
 
     def change_logo(self):
         """Открывает окно выбора файла для загрузки нового логотипа"""
@@ -110,6 +209,49 @@ class ShelterWindow(QMainWindow):
             self.load_shelter_profile()
             if hasattr(self, 'errorLabel'):
                 self.errorLabel.setText("Логотип обновлен!")
+
+    def approve_request(self):
+        """Одобряет выбранную заявку"""
+        row = self.requestsTable.currentRow()
+        if row == -1:
+            self.errorLabel.setText("Ошибка: выберите заявку в таблице!")
+            return
+
+        # Берем данные заявки из нашего списка requests_data
+        kind, request = self.requests_data[row]
+
+        # Находим питомца
+        pet = test_data.find_by_id(test_data.PETS, request['pet_id'])
+
+        if pet['status'] != 'свободен':
+            self.errorLabel.setText(f"Ошибка: {pet['name']} уже занят!")
+            return
+
+        # Меняем статус заявки и питомца
+        request['status'] = 'одобрено'
+        if kind == 'rental':
+            pet['status'] = 'на опеке'
+        else:
+            pet['status'] = 'усыновлён'
+
+        self.errorLabel.setText(f"Заявка на {pet['name']} одобрена!")
+        self.load_all()  # Обновляем таблицы и график
+
+    def reject_request(self):
+        """Отклоняет выбранную заявку"""
+        row = self.requestsTable.currentRow()
+        if row == -1:
+            self.errorLabel.setText("Ошибка: выберите заявку в таблице!")
+            return
+
+        kind, request = self.requests_data[row]
+        pet = test_data.find_by_id(test_data.PETS, request['pet_id'])
+
+        # Меняем только статус заявки
+        request['status'] = 'отклонено'
+
+        self.errorLabel.setText(f"Заявка на {pet['name']} отклонена.")
+        self.load_all()
 
 
 if __name__ == '__main__':

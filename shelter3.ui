@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>1170</width>
-    <height>800</height>
+    <height>828</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -35,12 +35,12 @@
      <height>800</height>
     </size>
    </property>
-   <widget class="QWidget" name="">
+   <widget class="QWidget" name="layoutWidget">
     <property name="geometry">
      <rect>
       <x>3</x>
       <y>7</y>
-      <width>1061</width>
+      <width>1151</width>
       <height>772</height>
      </rect>
     </property>
@@ -254,13 +254,13 @@
      </item>
      <item>
       <widget class="QWidget" name="contentWidget" native="true">
-       <layout class="QVBoxLayout" name="verticalLayout_9">
+       <layout class="QVBoxLayout" name="verticalLayout_7">
         <item>
          <widget class="QLabel" name="header">
           <property name="maximumSize">
            <size>
             <width>16777215</width>
-            <height>40</height>
+            <height>60</height>
            </size>
           </property>
           <property name="text">
@@ -270,6 +270,12 @@
         </item>
         <item>
          <widget class="QWidget" name="profileWidget" native="true">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Preferred" vsizetype="MinimumExpanding">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
           <property name="minimumSize">
            <size>
             <width>770</width>
@@ -279,158 +285,200 @@
           <property name="maximumSize">
            <size>
             <width>16777215</width>
-            <height>320</height>
+            <height>285</height>
            </size>
           </property>
-          <widget class="QLabel" name="pic">
-           <property name="geometry">
-            <rect>
-             <x>11</x>
-             <y>11</y>
-             <width>150</width>
-             <height>150</height>
-            </rect>
-           </property>
-           <property name="minimumSize">
-            <size>
-             <width>150</width>
-             <height>150</height>
-            </size>
-           </property>
-           <property name="maximumSize">
-            <size>
-             <width>150</width>
-             <height>150</height>
-            </size>
-           </property>
-           <property name="text">
-            <string/>
-           </property>
-          </widget>
-          <widget class="QWidget" name="socialLinksWidget" native="true">
-           <property name="geometry">
-            <rect>
-             <x>11</x>
-             <y>166</y>
-             <width>400</width>
-             <height>143</height>
-            </rect>
-           </property>
-           <property name="minimumSize">
-            <size>
-             <width>250</width>
-             <height>0</height>
-            </size>
-           </property>
-           <property name="maximumSize">
-            <size>
-             <width>500</width>
-             <height>220</height>
-            </size>
-           </property>
-           <layout class="QVBoxLayout" name="verticalLayout_3">
-            <item>
-             <widget class="QLabel" name="cantactsLabel">
-              <property name="maximumSize">
-               <size>
-                <width>400</width>
-                <height>16777215</height>
-               </size>
-              </property>
-              <property name="text">
-               <string>Наши контакты:</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QPushButton" name="vkBtn">
-              <property name="text">
-               <string>ВКонтакте</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QPushButton" name="tgBtn">
-              <property name="text">
-               <string>Telegram</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QPushButton" name="siteBtn">
-              <property name="text">
-               <string>Сайт</string>
-              </property>
-             </widget>
-            </item>
-           </layout>
-          </widget>
-          <widget class="QPushButton" name="editProfileBtn">
-           <property name="geometry">
-            <rect>
-             <x>168</x>
-             <y>281</y>
-             <width>153</width>
-             <height>28</height>
-            </rect>
-           </property>
-           <property name="text">
-            <string>Редактировать карточку</string>
-           </property>
-          </widget>
-          <widget class="QWidget" name="">
-           <property name="geometry">
-            <rect>
-             <x>168</x>
-             <y>11</y>
-             <width>139</width>
-             <height>233</height>
-            </rect>
-           </property>
-           <layout class="QVBoxLayout" name="verticalLayout_8">
-            <item>
-             <widget class="QLineEdit" name="nameEdit"/>
-            </item>
-            <item>
-             <widget class="QLineEdit" name="phoneEdit"/>
-            </item>
-            <item>
-             <widget class="QLabel" name="statsLabel">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Preferred" vsizetype="MinimumExpanding">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <property name="maximumSize">
-               <size>
-                <width>16777215</width>
-                <height>25</height>
-               </size>
-              </property>
-              <property name="text">
-               <string>Рейтинг:</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QLineEdit" name="shelterInfo">
-              <property name="minimumSize">
-               <size>
-                <width>0</width>
-                <height>150</height>
-               </size>
-              </property>
-              <property name="maximumSize">
-               <size>
-                <width>16777215</width>
-                <height>120</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-           </layout>
-          </widget>
+          <layout class="QHBoxLayout" name="horizontalLayout_5">
+           <item>
+            <layout class="QVBoxLayout" name="verticalLayout_10">
+             <property name="spacing">
+              <number>10</number>
+             </property>
+             <property name="leftMargin">
+              <number>20</number>
+             </property>
+             <property name="rightMargin">
+              <number>20</number>
+             </property>
+             <property name="bottomMargin">
+              <number>15</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="pic">
+               <property name="minimumSize">
+                <size>
+                 <width>200</width>
+                 <height>200</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>250</width>
+                 <height>250</height>
+                </size>
+               </property>
+               <property name="text">
+                <string/>
+               </property>
+               <property name="margin">
+                <number>40</number>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="verticalSpacer_3">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>115</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+             <item>
+              <widget class="QPushButton" name="editProfileBtn">
+               <property name="text">
+                <string>Редактировать карточку</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QGridLayout" name="gridLayout">
+             <property name="leftMargin">
+              <number>10</number>
+             </property>
+             <property name="rightMargin">
+              <number>10</number>
+             </property>
+             <property name="verticalSpacing">
+              <number>0</number>
+             </property>
+             <item row="0" column="0">
+              <widget class="QLineEdit" name="nameEdit"/>
+             </item>
+             <item row="0" column="1" rowspan="2">
+              <spacer name="verticalSpacer_2">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+             <item row="1" column="0">
+              <widget class="QLineEdit" name="phoneEdit"/>
+             </item>
+             <item row="2" column="0">
+              <widget class="QLabel" name="statsLabel">
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Preferred" vsizetype="MinimumExpanding">
+                 <horstretch>0</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>16777215</width>
+                 <height>25</height>
+                </size>
+               </property>
+               <property name="text">
+                <string>Рейтинг:</string>
+               </property>
+              </widget>
+             </item>
+             <item row="3" column="1">
+              <widget class="QWidget" name="socialLinksWidget" native="true">
+               <property name="minimumSize">
+                <size>
+                 <width>250</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>500</width>
+                 <height>120</height>
+                </size>
+               </property>
+               <layout class="QVBoxLayout" name="verticalLayout_3">
+                <item>
+                 <widget class="QPushButton" name="vkBtn">
+                  <property name="text">
+                   <string>ВКонтакте</string>
+                  </property>
+                  <property name="icon">
+                   <iconset>
+                    <normaloff>vk_icon.png</normaloff>vk_icon.png</iconset>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="tgBtn">
+                  <property name="text">
+                   <string>Telegram</string>
+                  </property>
+                  <property name="icon">
+                   <iconset>
+                    <normaloff>telegram_logo.png</normaloff>telegram_logo.png</iconset>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="siteBtn">
+                  <property name="text">
+                   <string>Сайт</string>
+                  </property>
+                  <property name="icon">
+                   <iconset>
+                    <normaloff>wondicon-ui-free-website_111210.png</normaloff>wondicon-ui-free-website_111210.png</iconset>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item row="3" column="0">
+              <widget class="QLineEdit" name="shelterInfo">
+               <property name="minimumSize">
+                <size>
+                 <width>0</width>
+                 <height>100</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>16777215</width>
+                 <height>120</height>
+                </size>
+               </property>
+              </widget>
+             </item>
+             <item row="2" column="1">
+              <widget class="QLabel" name="contactsLabel">
+               <property name="maximumSize">
+                <size>
+                 <width>400</width>
+                 <height>16777215</height>
+                </size>
+               </property>
+               <property name="text">
+                <string>Наши контакты:</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+          </layout>
          </widget>
         </item>
         <item>
@@ -441,10 +489,16 @@
             <verstretch>0</verstretch>
            </sizepolicy>
           </property>
+          <property name="minimumSize">
+           <size>
+            <width>0</width>
+            <height>410</height>
+           </size>
+          </property>
           <property name="maximumSize">
            <size>
             <width>16777215</width>
-            <height>420</height>
+            <height>450</height>
            </size>
           </property>
           <property name="focusPolicy">
@@ -485,7 +539,7 @@ QTabBar::tab:selected {
 r</string>
           </property>
           <property name="currentIndex">
-           <number>0</number>
+           <number>1</number>
           </property>
           <property name="elideMode">
            <enum>Qt::ElideNone</enum>
@@ -522,25 +576,37 @@ r</string>
              <string/>
             </property>
            </widget>
-           <widget class="QWidget" name="">
+           <widget class="QWidget" name="layoutWidget">
             <property name="geometry">
              <rect>
-              <x>10</x>
+              <x>11</x>
               <y>10</y>
-              <width>731</width>
-              <height>311</height>
+              <width>841</width>
+              <height>361</height>
              </rect>
             </property>
             <layout class="QVBoxLayout" name="verticalLayout_5">
+             <property name="leftMargin">
+              <number>10</number>
+             </property>
+             <property name="topMargin">
+              <number>10</number>
+             </property>
+             <property name="rightMargin">
+              <number>10</number>
+             </property>
+             <property name="bottomMargin">
+              <number>10</number>
+             </property>
              <item>
-              <widget class="QLabel" name="countReq1">
+              <widget class="QLabel" name="countReq2_2">
                <property name="font">
                 <font>
                  <pointsize>9</pointsize>
                 </font>
                </property>
                <property name="text">
-                <string>Всего заявок:</string>
+                <string>Всего заявок: </string>
                </property>
               </widget>
              </item>
@@ -555,7 +621,7 @@ r</string>
                <property name="maximumSize">
                 <size>
                  <width>16777215</width>
-                 <height>210</height>
+                 <height>300</height>
                 </size>
                </property>
                <property name="editTriggers">
@@ -691,9 +757,9 @@ r</string>
            <widget class="QWidget" name="layoutWidget_3">
             <property name="geometry">
              <rect>
-              <x>0</x>
-              <y>0</y>
-              <width>761</width>
+              <x>10</x>
+              <y>10</y>
+              <width>841</width>
               <height>371</height>
              </rect>
             </property>
@@ -803,149 +869,6 @@ QPushButton#refreshBtn2:disabled {
                 <string>Обновить</string>
                </property>
               </widget>
-             </item>
-            </layout>
-           </widget>
-          </widget>
-          <widget class="QWidget" name="myPets">
-           <attribute name="title">
-            <string>Мои питомцы</string>
-           </attribute>
-           <widget class="QWidget" name="layoutWidget_4">
-            <property name="geometry">
-             <rect>
-              <x>0</x>
-              <y>0</y>
-              <width>751</width>
-              <height>381</height>
-             </rect>
-            </property>
-            <layout class="QVBoxLayout" name="verticalLayout_7">
-             <property name="spacing">
-              <number>10</number>
-             </property>
-             <property name="leftMargin">
-              <number>10</number>
-             </property>
-             <property name="topMargin">
-              <number>10</number>
-             </property>
-             <property name="rightMargin">
-              <number>10</number>
-             </property>
-             <property name="bottomMargin">
-              <number>10</number>
-             </property>
-             <item>
-              <widget class="QTableWidget" name="petsTable">
-               <property name="editTriggers">
-                <set>QAbstractItemView::NoEditTriggers</set>
-               </property>
-               <property name="alternatingRowColors">
-                <bool>true</bool>
-               </property>
-               <property name="selectionBehavior">
-                <enum>QAbstractItemView::SelectRows</enum>
-               </property>
-               <attribute name="horizontalHeaderDefaultSectionSize">
-                <number>182</number>
-               </attribute>
-               <attribute name="verticalHeaderVisible">
-                <bool>false</bool>
-               </attribute>
-               <row>
-                <property name="text">
-                 <string>New Row</string>
-                </property>
-               </row>
-               <column>
-                <property name="text">
-                 <string>Кличка</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>Вид</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>Возраст</string>
-                </property>
-               </column>
-               <column>
-                <property name="text">
-                 <string>Статус</string>
-                </property>
-               </column>
-              </widget>
-             </item>
-             <item>
-              <layout class="QHBoxLayout" name="horizontalLayout_4">
-               <property name="spacing">
-                <number>20</number>
-               </property>
-               <item>
-                <widget class="QPushButton" name="editBtn">
-                 <property name="font">
-                  <font>
-                   <pointsize>-1</pointsize>
-                   <weight>75</weight>
-                   <bold>true</bold>
-                  </font>
-                 </property>
-                 <property name="styleSheet">
-                  <string notr="true">QPushButton#editBtn {
-    background-color: #2E659C;
-    color: white;
-    font-weight: bold;
-    font-size: 14px;
-    border-radius: 8px;
-    padding: 10px;
-}
-QPushButton#editBtn:hover {
-    background-color: #F4D8CC;
-}
-QPushButton#editBtn:disabled {
-    background-color: #B0BEC5;
-}</string>
-                 </property>
-                 <property name="text">
-                  <string>✏ Редактировать</string>
-                 </property>
-                </widget>
-               </item>
-               <item>
-                <widget class="QPushButton" name="deleteBtn">
-                 <property name="font">
-                  <font>
-                   <pointsize>9</pointsize>
-                   <weight>75</weight>
-                   <bold>true</bold>
-                  </font>
-                 </property>
-                 <property name="styleSheet">
-                  <string notr="true">
-QPushButton#deleteBtn {
-    background-color: #E7BE96;
-    color: #2E659Crgb(255, 233, 197);
-    font-weight: bold;
-    border-radius: 8px;
-    padding: 10px;
-}
-QPushButton#deleteBtn:hover {
-    background-color: #F0745D;
-}
-QPushButton#deleteBtn:disabled {
-    background-color: #F0745D;
-}</string>
-                 </property>
-                 <property name="text">
-                  <string>✗ Удалить</string>
-                 </property>
-                </widget>
-               </item>
-              </layout>
              </item>
             </layout>
            </widget>
