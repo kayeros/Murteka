@@ -40,8 +40,8 @@ class MyPetsWindow(QMainWindow):
             Qt.TransformationMode.SmoothTransformation # Делать картинку гладкой
         ))
         # кнопки csv
-        #self.btnSaveCsv.clicked.connect(self.save_to_csv)
-        #self.btnLoadCsv.clicked.connect(self.load_from_csv)
+        self.btnSaveCsv.clicked.connect(self.save_to_csv)
+        self.btnLoadCsv.clicked.connect(self.load_from_csv)
         self.btnCatalog.setCheckable(True)
         self.btnShelters.setCheckable(True)
         self.btnMyPets.setCheckable(True)

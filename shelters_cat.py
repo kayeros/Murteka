@@ -81,7 +81,7 @@ class SheltersWindow(QMainWindow):
 
         if shelter:
             # 1. Название и телефон
-            self.shelterNameLabel_content.setText(shelter['name'])
+            self.shelterNameLabel_2.setText(shelter['name'])
             self.phoneLabel.setText(f"Тел: {shelter['phone']}")
 
             # 2. Считаем средний рейтинг
@@ -99,11 +99,6 @@ class SheltersWindow(QMainWindow):
                 self.shelterLogo.setPixmap(pixmap.scaled(150, 150, Qt.AspectRatioMode.KeepAspectRatio))
             else:
                 self.shelterLogo.setText("Нет логотипа")
-
-            # 4. Реквизиты (если мы их добавили в test_data, иначе заглушка)
-            # Если у тебя в test_data есть поле 'reqs', раскомментируй строку ниже:
-            # self.reqsLabel.setText(f"Помощь: {shelter.get('reqs', 'Не указаны')}")
-            self.reqsLabel.setText("Помощь: перевод по номеру телефона")
 
     def open_review(self):
         """Открывает окно отзывов для выбранного приюта"""

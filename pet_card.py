@@ -72,6 +72,7 @@ class PetCardWindow(QWidget):
             # Если зашел пользователь:
             self.editBtn.hide()
             self.saveBtn.hide()
+            self.deleteBtn.hide()
             self.set_read_only(True)
             self.adoptBtn.show()
             self.rentBtn.show()

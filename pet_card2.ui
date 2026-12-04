@@ -237,6 +237,13 @@
        </spacer>
       </item>
       <item>
+       <widget class="QPushButton" name="deleteBtn">
+        <property name="text">
+         <string>Удалить</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="adoptBtn">
         <property name="text">
          <string>Усыновить</string>

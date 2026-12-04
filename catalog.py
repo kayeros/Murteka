@@ -75,6 +75,7 @@ class CatalogWindow(QMainWindow):
         self.btnCatalog.setCheckable(True)
         self.btnShelters.setCheckable(True)
         self.btnMyPets.setCheckable(True)
+        self.btnStats.setCheckable(True)
         # Подсвечиваем "Главную" по умолчанию
         self.btnCatalog.setChecked(True)
 

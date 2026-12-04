@@ -399,7 +399,21 @@
          <item row="4" column="0" colspan="2">
           <layout class="QHBoxLayout" name="horizontalLayout_8">
            <item>
-            <spacer name="horizontalSpacer">
+            <widget class="QPushButton" name="btnLoadCsv">
+             <property name="text">
+              <string>Загрузить из CSV</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="btnSaveCsv">
+             <property name="text">
+              <string>Сохранить в CSV</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="spacer">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
              </property>
