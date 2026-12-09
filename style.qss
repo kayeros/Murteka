@@ -43,7 +43,7 @@ QWidget#profileWidget {
 QLabel#pic {  margin-left: 15px;}
 QWidget#profileWidget  QLineEdit#nameEdit {
     color: #2E659C;
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 800;
     font-family: "Nunito";
     background-color: transparent;
@@ -280,27 +280,25 @@ QLineEdit#nameEdit:read-only {
     background-color: transparent;
     border: none;
     color: #2E659C;
-    font-size: 24px;
+    font-size: 28px;
     font-weight: 800;
     font-family: "Nunito";
 }
 
 /* --- БЕЛАЯ КАРТОЧКА ДЛЯ ИНФОРМАЦИИ О ПИТОМЦЕ --- */
 QWidget#infoWidget {
-    background-color: #FFFFFF; /* Белый фон */
-    border: 2px solid #F4D8CC; /* Розовая рамка */
-    border-radius: 15px;       /* Красивые скругленные углы */
-    padding: 20px;             /* Внутренние отступы */
-}
-QWidget#infoWidget QVBoxLayout {
-    padding: 20px; /* Отступы для самого лейаута */
+    background-color: #FFFFFF;
+    border: 2px solid #F4D8CC;
+    border-radius: 15px;
+    padding: 30px; /* Увеличили отступы внутри карточки */
 }
 QLabel#shelterName {
     color: #F4D8CC;
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 600;
     font-family: "Nunito";
-    padding-left: 10px;
+    padding-left: 5px;
+    margin-bottom: 10px;
 }
 
 /* ============================================================

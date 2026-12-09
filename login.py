@@ -8,6 +8,7 @@ from register import RegisterWindow
 from catalog import CatalogWindow
 
 import test_data
+from validators import check_no_special
 
 
 class LoginWindow(QWidget):
@@ -29,6 +30,8 @@ class LoginWindow(QWidget):
             password = self.passwordEdit.text()
             if not login or not password:
                 raise ValueError('введите логин и пароль')
+            check_no_special(login, 'Логин')
+            check_no_special(password, 'Пароль')
 
             found = None
             for user in test_data.USERS:

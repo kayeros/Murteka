@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QApplication, QMainWindow
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt
 import test_data
+from validators import check_no_special, check_not_empty
 from review import ReviewWindow  # Окно отзывов Вероники
 from catalog import CatalogWindow  # Чтобы вернуться назад
 
@@ -42,6 +43,10 @@ class SheltersWindow(QMainWindow):
         # Подключаем клик по списку к функции показа информации
         self.sheltersList.itemClicked.connect(self.show_shelter_info)
 
+        # Поиск: по Enter. Если поле очистили - возвращаем полный список
+        self.searchEdit.returnPressed.connect(self.search_shelters)
+        self.searchEdit.textChanged.connect(self.on_search_changed)
+
         # Подключаем кнопку "Оставить отзыв"
         self.reviewBtn.clicked.connect(self.open_review)
 
@@ -54,13 +59,34 @@ class SheltersWindow(QMainWindow):
         # Подключаем кнопку "Выйти"
         self.logoutBtn.clicked.connect(self.logout)
 
-    def load_shelters(self):
-        """Загружает список всех приютов в QListWidget"""
+    def on_search_changed(self, text):
+        """Когда поле поиска очищено - показываем все приюты"""
+        if not text.strip():
+            self.load_shelters()
+
+    def search_shelters(self):
+        """Поиск приюта по названию (по нажатию Enter)"""
+        try:
+            text = self.searchEdit.text().strip()
+            check_not_empty(text, 'Ошибка: введите название приюта для поиска')
+            check_no_special(text, 'Поиск', extra='-')
+            self.load_shelters(text.lower())
+            if self.sheltersList.count() == 0:
+                self.statusbar.showMessage('Приюты не найдены')
+            else:
+                self.statusbar.showMessage(f'Найдено: {self.sheltersList.count()}')
+        except ValueError as error:
+            self.statusbar.showMessage(str(error))
+
+    def load_shelters(self, search=''):
+        """Загружает список приютов (можно с фильтром по названию) в QListWidget"""
         self.sheltersList.clear()
         self.shelter_ids = []  # Для хранения ID приютов
 
         for user in test_data.USERS:
             if user['role'] == 'shelter':
+                if search not in user['name'].lower():
+                    continue
                 # Добавляем название в список
                 self.sheltersList.addItem(user['name'])
                 # Запоминаем ID

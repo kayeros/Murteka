@@ -6,6 +6,8 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QHeader
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
+from validators import check_no_special
+from pet_card import PetCardWindow
 
 
 class MyPetsWindow(QMainWindow):
@@ -28,6 +30,7 @@ class MyPetsWindow(QMainWindow):
         self.refreshBtn.clicked.connect(self.load_pets)
         self.searchEdit.textChanged.connect(self.load_pets)
         self.freeCheck.stateChanged.connect(self.load_pets)
+        self.openBtn.clicked.connect(self.open_card)
         self.catRadio.toggled.connect(self.load_pets)
         self.dogRadio.toggled.connect(self.load_pets)
         self.allRadio.toggled.connect(self.load_pets)
@@ -99,7 +102,33 @@ class MyPetsWindow(QMainWindow):
         # Включаем выделение на нажатой
         active_btn.setChecked(True)
         # Тут в будущем нужно прописать логику смены страниц
+    def selected_row(self):
+        # карточку можно открыть только если выбран питомец
+        row = self.petsTable.currentRow()
+        if row == -1:
+            raise ValueError('выберите карточку питомца в таблице')
+        return row
+
+    def open_card(self):
+        try:
+            row = self.selected_row()
+            item = self.petsTable.item(row, 0)
+            pet_id = item.data(Qt.ItemDataRole.UserRole) if item else None
+            if pet_id is None:
+                raise ValueError('не удалось получить ID питомца')
+            self.card_window = PetCardWindow(self.user, int(pet_id))
+            self.card_window.show()
+        except ValueError as error:
+            self.statusbar.showMessage('Ошибка: ' + str(error))
+
     def load_pets(self):
+        # поиск без специальных символов (допустим дефис)
+        try:
+            check_no_special(self.searchEdit.text(), 'Поиск', extra='-')
+        except ValueError as error:
+            self.statusbar.showMessage('Ошибка: ' + str(error))
+            return
+
         self.petsTable.setRowCount(0)
         row_idx = 0
         search_text = self.searchEdit.text().strip().lower()

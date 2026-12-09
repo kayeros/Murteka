@@ -4,6 +4,7 @@ from PyQt6 import uic
 from PyQt6.QtWidgets import QApplication, QWidget
 
 import test_data
+from validators import check_no_special
 
 class RegisterWindow(QWidget):
 
@@ -30,6 +31,12 @@ class RegisterWindow(QWidget):
 
             if not login or not name or not password or not password2:
                 raise ValueError('Заполнены не все поля')
+
+            check_no_special(login, 'Логин')
+            # в названиях приютов встречаются кавычки-ёлочки и дефис
+            check_no_special(name, 'Имя', extra='-«»')
+            check_no_special(password, 'Пароль')
+            check_no_special(password2, 'Повтор пароля')
 
             if not self.phoneEdit.hasAcceptableInput():
                 raise ValueError('Введите телефон полностью')

@@ -6,9 +6,11 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QFileDi
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt
 import test_data
+from validators import check_no_special, check_not_empty, check_phone
 
 
 class ShelterWindow(QMainWindow):
+
     def __init__(self, user):
         super().__init__()
         self.user = user
@@ -60,6 +62,11 @@ class ShelterWindow(QMainWindow):
                 self.approveBtn.clicked.connect(self.approve_request)
             if hasattr(self, 'rejectBtn'):
                 self.rejectBtn.clicked.connect(self.reject_request)
+
+            if hasattr(self, 'openRequestBtn'):
+                self.openRequestBtn.clicked.connect(self.open_request_card)
+            if hasattr(self, 'requestsTable'):
+                self.requestsTable.cellDoubleClicked.connect(lambda *_: self.open_request_card())
 
             if hasattr(self, 'refreshBtn1'):
                 self.refreshBtn1.clicked.connect(self.load_all)
@@ -200,13 +207,38 @@ class ShelterWindow(QMainWindow):
             self.editProfileBtn.setStyleSheet(
                 "background-color: #2A9D8F; color: white; border-radius: 8px; padding: 10px;")
         else:
+            # перед сохранением проверяем поля; при ошибке остаёмся в режиме редактирования
+            try:
+                name = self.nameEdit.text().strip()
+                phone = self.phoneEdit.text().strip()
+                info = self.shelterInfo.text().strip()
+
+                check_not_empty(name, 'Название не может быть пустым')
+                check_not_empty(phone, 'Телефон не может быть пустым')
+                check_no_special(name, 'Название', extra='-«»')
+                check_phone(phone)
+                # в описании можно обычную пунктуацию
+                check_no_special(info, 'Информация о приюте', extra='-.,!?:;()«»"\'—')
+            except ValueError as error:
+                self.show_message('Ошибка: ' + str(error))
+                return
+
+            self.user['name'] = name
+            self.user['phone'] = phone
+            self.shelterNameLabel.setText(name)
+
             self.nameEdit.setReadOnly(True)
             self.phoneEdit.setReadOnly(True)
             self.shelterInfo.setReadOnly(True)
             self.editProfileBtn.setText("Редактировать карточку")
             self.editProfileBtn.setStyleSheet("")
-            if hasattr(self, 'errorLabel'):
-                self.errorLabel.setText("Данные сохранены!")
+            self.show_message("Данные сохранены!")
+
+    def show_message(self, text):
+        """Показывает сообщение внизу окна (errorLabel в .ui слишком мал и закрыт таблицей)"""
+        if hasattr(self, 'errorLabel'):
+            self.errorLabel.setText(text)
+        self.statusBar().showMessage(text, 6000)
 
     def change_logo(self):
         file_name, _ = QFileDialog.getOpenFileName(self, "Выберите логотип", "", "Images (*.png *.jpg *.jpeg)")
@@ -214,8 +246,7 @@ class ShelterWindow(QMainWindow):
             new_logo_name = f"shelter_{self.user['id']}.png"
             shutil.copy(file_name, new_logo_name)
             self.load_shelter_profile()
-            if hasattr(self, 'errorLabel'):
-                self.errorLabel.setText("Логотип обновлен!")
+            self.show_message("Логотип обновлен!")
 
     def load_all(self):
         """Обновляет все данные в зависимости от роли"""
@@ -299,62 +330,65 @@ class ShelterWindow(QMainWindow):
     def approve_request(self):
         row = self.requestsTable.currentRow()
         if row == -1:
-            self.errorLabel.setText("Ошибка: выберите заявку в таблице!")
+            self.show_message("Ошибка: выберите заявку в таблице!")
             return
         kind, request = self.requests_data[row]
         pet = test_data.find_by_id(test_data.PETS, request['pet_id'])
         if pet['status'] != 'свободен':
-            self.errorLabel.setText(f"Ошибка: {pet['name']} уже занят!")
+            self.show_message(f"Ошибка: {pet['name']} уже занят!")
             return
         request['status'] = 'одобрено'
         pet['status'] = 'на опеке' if kind == 'rental' else 'усыновлён'
-        self.errorLabel.setText(f"Заявка на {pet['name']} одобрена!")
+        self.show_message(f"Заявка на {pet['name']} одобрена!")
         self.load_all() if self.user['role'] == 'shelter' else self.load_user_data()
 
     def reject_request(self):
         row = self.requestsTable.currentRow()
         if row == -1:
-            self.errorLabel.setText("Ошибка: выберите заявку в таблице!")
+            self.show_message("Ошибка: выберите заявку в таблице!")
             return
         kind, request = self.requests_data[row]
         pet = test_data.find_by_id(test_data.PETS, request['pet_id'])
         request['status'] = 'отклонено'
-        self.errorLabel.setText(f"Заявка на {pet['name']} отклонена.")
+        self.show_message(f"Заявка на {pet['name']} отклонена.")
         self.load_all() if self.user['role'] == 'shelter' else self.load_user_data()
 
-    # --- ОТКРЫТИЕ КАРТОЧКИ ЗАЯВКИ (для пользователя) ---
+    # --- ОТКРЫТИЕ КАРТОЧКИ ЗАЯВКИ (для приюта и пользователя) ---
     def open_request_card(self):
         """Открывает карточку заявки, выбранной в таблице"""
         row = self.requestsTable.currentRow()
         if row == -1:
-            if hasattr(self, 'errorLabel'):
-                self.errorLabel.setText("Выберите заявку в таблице!")
+            self.show_message("Выберите заявку в таблице!")
             return
 
-        # Берем данные заявки из скрытой роли ячейки (колонка "Инфо")
-        item = self.requestsTable.item(row, 2)
-        if not item:
-            return
+        if self.user['role'] == 'shelter':
+            # у приюта тип и заявка лежат в self.requests_data
+            req_type, request = self.requests_data[row]
+            req_id = request['id']
+        else:
+            # у пользователя тип и ID спрятаны в ячейке "Инфо"
+            item = self.requestsTable.item(row, 2)
+            data = item.data(Qt.ItemDataRole.UserRole) if item else None
+            if not data:
+                return
+            req_type, req_id = data
 
-        data = item.data(Qt.ItemDataRole.UserRole)
-        if not data:
-            return
-
-        req_type, req_id = data
-
-        # Импортируем и открываем окно
         try:
             from requests_form import RequestFormWindow
-            self.request_window = RequestFormWindow(self.user, req_type, req_id)
-            self.request_window.show()
+            window = RequestFormWindow(self.user, req_type, req_id)
+            if not window.is_valid:
+                return
+            # после одобрения/отклонения/отзыва обновляем таблицы
+            window.request_changed.connect(self.load_all)
+            self.request_window = window
+            window.show()
         except Exception as e:
-            if hasattr(self, 'errorLabel'):
-                self.errorLabel.setText(f"Ошибка открытия: {e}")
+            self.show_message(f"Ошибка открытия: {e}")
 
 
 if __name__ == '__main__':
     app = QApplication(sys.argv)
     # Для теста: можно поменять на test_data.USERS[2] (пользователь) или [0] (приют)
-    ex = ShelterWindow(test_data.USERS[2])
+    ex = ShelterWindow(test_data.USERS[0])
     ex.show()
     sys.exit(app.exec())

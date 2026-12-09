@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QApplication, QWidget, QFileDialog
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
+from validators import check_no_special
 
 
 def make_rounded_pixmap(pixmap, width, height, radius=12):
@@ -157,16 +158,23 @@ class PetCardWindow(QWidget):
             name = self.nameEdit.text().strip()
             if not name:
                 raise ValueError('Кличка не может быть пустой')
+            check_no_special(name, 'Кличка', extra='-')
 
             age_text = self.ageEdit.text().strip()
+            check_no_special(age_text, 'Возраст')
             if not age_text.isdigit():
                 raise ValueError('Возраст должен быть числом')
             age = int(age_text)
+            if not 0 < age < 30:
+                raise ValueError('Возраст должен быть больше 0 и меньше 30')
 
             kind = 'Собака' if self.dogRadio.isChecked() else 'Кошка'
             sex = 'ж' if self.femaleRadio.isChecked() else 'м'
             breed = self.breedEdit.text().strip()
+            check_no_special(breed, 'Порода', extra='-')
             description = self.descriptionEdit.toPlainText().strip()
+            # в описании кроме букв и цифр можно обычную пунктуацию и переносы строк
+            check_no_special(description, 'Описание', extra='-.,!?:;()«»"\'—\n')
 
             if self.pet_id is None:
                 new_id = test_data.next_id(test_data.PETS)

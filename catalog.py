@@ -1,10 +1,11 @@
 import sys
 import os
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel
+from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel, QMessageBox
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
+from validators import check_no_special
 
 from pet_card import PetCardWindow
 from rental import RentalWindow
@@ -75,7 +76,6 @@ class CatalogWindow(QMainWindow):
         self.btnCatalog.setCheckable(True)
         self.btnShelters.setCheckable(True)
         self.btnMyPets.setCheckable(True)
-        self.btnStats.setCheckable(True)
         # Подсвечиваем "Главную" по умолчанию
         self.btnCatalog.setChecked(True)
 
@@ -134,6 +134,14 @@ class CatalogWindow(QMainWindow):
 
     def load_pets(self):
         """Заполняет таблицу petsTable питомцами с учетом фильтров"""
+        # Поиск без специальных символов (допустим дефис, например «Мини-Мус»)
+        try:
+            # Разрешаем буквы, цифры, пробел и дефис
+            check_no_special(self.searchEdit.text(), 'Поиск', extra='-')
+        except ValueError as error:
+            QMessageBox.warning(self, "Ошибка ввода", str(error))
+            return # Прерываем загрузку, чтобы не показывать мусор
+
         self.petsTable.setRowCount(0)
         row = 0
         search = self.searchEdit.text().strip().lower()
@@ -218,6 +226,7 @@ class CatalogWindow(QMainWindow):
         """Проверяет, выбрана ли строка"""
         row = self.petsTable.currentRow()
         if row == -1:
+            QMessageBox.warning(self, "Ошибка", 'Выберите питомца в таблице!')
             raise ValueError('выберите питомца в таблице')
         return row
 
