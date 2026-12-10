@@ -8,7 +8,7 @@
 QWidget {
     background-color: #F7F9FC;
     color: #3A4A5C;
-    font-family: "Segoe UI";
+    font-family: "Nunito";
     font-size: 13px;
 }
 QLabel, QRadioButton, QCheckBox, QSplitter {
@@ -22,14 +22,8 @@ QMenuBar, QStatusBar {
    ТОЧЕЧНЫЕ СТИЛИ ДЛЯ КАБИНЕТА ПРИЮТА
    ============================================================ */
 
-/* 1. Общий фон правой части */
-QWidget#contentWidget {
-    background-color: #F7F9FC;
-    border: none;
-}
-
-/* 2. Заголовок "Кабинет приюта" */
-QWidget#contentWidget QLabel#header,  QLabel#header{
+/* Заголовок "Кабинет приюта" */
+QLabel#header{
     color: #2E659C;
     font-size: 26px;
     font-weight: 900;
@@ -40,21 +34,28 @@ QWidget#contentWidget QLabel#header,  QLabel#header{
 }
 
 /* 3. ВИЗИТКА ПРИЮТА (Белая карточка) */
-QWidget#contentWidget QWidget#profileWidget {
+QWidget#profileWidget {
     background-color: #FFFFFF;
     border: 1px solid #F4D8CC;
-    border-radius: 12px;
-    padding: 40px;
+    border-radius: 15px;
+    padding: 25px; /* Внутренние отступы карточки */
 }
-
-/* Поля ввода названия и телефона (внутри визитки) */
+QLabel#pic {  margin-left: 15px;}
+QWidget#profileWidget  QLineEdit#nameEdit {
+    color: #2E659C;
+    font-size: 22px;
+    font-weight: 800;
+    font-family: "Nunito";
+    background-color: transparent;
+}
+/* Поля ввода названия и телефона (внутри визитки)
 QWidget#contentWidget QWidget#profileWidget QLineEdit {
     background-color: transparent;
     border: none;
     color: #2E659C;
     font-size: 16px;
     font-weight: bold;
-}
+}*/
 QWidget#contentWidget QWidget#profileWidget QLineEdit:focus {
     background-color: #FFFFFF;
     border: 2px solid #E7BE96;
@@ -69,30 +70,16 @@ QWidget#contentWidget QWidget#profileWidget QLabel#statsLabel {
     background-color: transparent;
     border: none;
 }
-
-/* Кнопка "Редактировать карточку" (внутри визитки) */
-QWidget#contentWidget QWidget#profileWidget QPushButton#editProfileBtn {
-    background-color: #E7BE96;
-    color: #FFFFFF;
-    font-weight: bold;
-    border-radius: 8px;
-    padding: 8px 15px;
-    border: none;
-}
-QWidget#contentWidget QWidget#profileWidget QPushButton#editProfileBtn:hover {
-    background-color: #DDAE80;
-}
-
-/* 4. БЛОК СОЦСЕТЕЙ (Белая карточка) */
-QWidget#contentWidget QWidget#socialLinksWidget {
-    background-color: #FFFFFF;
+/* --- НАШИ КОНТАКТЫ (В ВИЗИТКЕ ПРИЮТА) --- */
+QLabel#contactsLabel {
+    color: #FFFFF;
+    background-color: #F6E6DF;
     border: 1px solid #F4D8CC;
-    border-radius: 12px;
-    padding: 15px;
-}
-
-QWidget#contentWidget QWidget#socialLinksWidget QLabel#cantactsLabel {
-    color: #2E659C;
+    border-radius: 15px;
+    font-size: 15px;
+    font-weight: bold;
+    font-family: "Nunito";
+    padding: 0px;
 }
 
 /* Кнопки соцсетей (ТОЛЬКО внутри блока соцсетей) */
@@ -102,16 +89,82 @@ QWidget#contentWidget QWidget#socialLinksWidget QPushButton {
     border: none;
     border-radius: 6px;
     font-weight: bold;
-    font-size: 9px;
+    font-size: 12px;
     text-align: left;
+    padding: 3px 10px;   /* общие 10px 18px сжимали текст: буква g в Telegram обрезалась */
+    min-height: 22px;
 }
 QWidget#contentWidget QWidget#socialLinksWidget QPushButton:hover {
     background-color: #EFF6FF;
     border-color: #2E659C;
 }
+/* ============================================================
+   ОКНО ПРИЮТОВ (СПИСОК И КАРТОЧКА)
+   ============================================================ */
 
+/* 1. Список приютов слева */
+QListWidget#sheltersList {
+    background-color: #FFFFFF;
+    border: 2px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 5px;
+    font-size: 15px;
+    color: #3A4A5C;
+    outline: none;
+}
 
+QListWidget#sheltersList::item {
+    padding: 12px 15px;
+    border-bottom: 1px solid #F6E6DF;
+    border-radius: 6px;
+}
+
+QListWidget#sheltersList::item:hover {
+    background-color: #F7F9FC;
+}
+
+QListWidget#sheltersList::item:selected {
+    background-color: #EFF6FF; /* Светло-синий при выборе */
+    color: #2E659C;            /* Синий текст */
+    font-weight: bold;
+    border-left: 4px solid #2E659C; /* Синяя полоска слева */
+}
+
+/* 2. Название приюта в правой карточке */
+QLabel#shelterNameLabel_2 {
+    color: #2E659C;
+    font-size: 26px;
+    font-weight: 900;
+    font-family: "Nunito";
+    padding-bottom: 5px;
+}
+
+/* 3. Телефон и рейтинг */
+QLabel#phoneLabel {
+    color: #3A4A5C;
+    font-size: 15px;
+    font-weight: 500;
+    padding: 2px 0px;
+}
+
+QLabel#ratingLabel {
+    color: #F0745D; /* Красный для рейтинга */
+    font-size: 15px;
+    font-weight: bold;
+    padding: 2px 0px;
+}
+
+/* 4. Заголовок "Наши контакты:" */
+QLabel#contactsLabel {
+    color: #2E659C;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 5px 10px;
+    background-color: #FDF3F0; /* Легкий розовый фон */
+    border-radius: 6px;
+}
 /* --- КАРТОЧКА ПРОФИЛЯ (ВНИЗУ МЕНЮ) --- */
+
 /* Текст приюта внутри карточки */
 QFrame#profileCard QLabel#shelterNameLabel {
     color: #2E659C;
@@ -221,105 +274,94 @@ QLabel#photoLabel {
     background-color: #FFFFFF;
     border: none;
     border-radius: 15px;
-    margin: 15px;
+    margin: 0px;
     qproperty-alignment: AlignCenter;
 }
 
 QLineEdit#nameEdit:read-only {
     background-color: transparent;
     border: none;
+    padding: 2px 2px;  /* кличка ровно над названием приюта */
     color: #2E659C;
-    font-size: 24px;
+    font-size: 28px;
     font-weight: 800;
     font-family: "Nunito";
 }
 
 /* --- БЕЛАЯ КАРТОЧКА ДЛЯ ИНФОРМАЦИИ О ПИТОМЦЕ --- */
 QWidget#infoWidget {
-    background-color: #FFFFFF; /* Белый фон */
-    border: 2px solid #F4D8CC; /* Розовая рамка */
-    border-radius: 15px;       /* Красивые скругленные углы */
-    padding: 20px;             /* Внутренние отступы */
-}
-QWidget#infoWidget QVBoxLayout {
-    padding: 20px; /* Отступы для самого лейаута */
+    background-color: #FFFFFF;
+    border: 2px solid #F4D8CC;
+    border-radius: 15px;
 }
 QLabel#shelterName {
-    color: #F4D8CC;
-    font-size: 16px;
-    font-weight: 600;
+    color: #8A97A8;
+    font-size: 14px;
+    font-weight: 700;
     font-family: "Nunito";
-    padding-left: 10px;
+    padding-left: 2px;
+}
+
+/* --- КАРТОЧКА ПИТОМЦА: плитки с данными --- */
+QFrame#ageTile, QFrame#sexTile, QFrame#kindTile, QFrame#breedTile {
+    background-color: #F7F9FC;
+    border: none;
+    border-radius: 12px;
+}
+QLabel#ageCaption, QLabel#sexCaption, QLabel#kindCaption, QLabel#breedCaption {
+    color: #8A97A8;
+    font-size: 11px;
+    font-weight: 700;
+}
+QLabel#ageValue, QLabel#sexValue, QLabel#kindValue, QLabel#breedValue {
+    color: #2E659C;
+    font-size: 15px;
+    font-weight: 800;
+}
+QWidget#tilesBox, QWidget#kindRow, QWidget#sexRow { background: transparent; }
+QLabel#descLabel {
+    color: #3A4A5C;
+    font-size: 14px;
+    padding-top: 4px;
+}
+
+/* --- ЗАЯВКА НА ПИТОМЦА: блок с данными заявки (те же плитки, что в карточке питомца) --- */
+QWidget#reqBox, QWidget#reqTilesBox { background: transparent; }
+QFrame#reqDivider { background-color: #F4D8CC; border: none; }
+QLabel#reqCaption, QLabel#reqTextCaption {
+    color: #8A97A8;
+    font-size: 11px;
+    font-weight: 700;
+}
+QFrame#reqTile {
+    background-color: #F7F9FC;
+    border: none;
+    border-radius: 12px;
+}
+QLabel#reqTileCaption {
+    color: #8A97A8;
+    font-size: 11px;
+    font-weight: 700;
+}
+QLabel#reqTileValue {
+    color: #2E659C;
+    font-size: 15px;
+    font-weight: 800;
+}
+QLabel#reqTextLabel {
+    background-color: #FDF3F0;
+    border-radius: 12px;
+    color: #3A4A5C;
+    font-size: 14px;
+    padding: 10px 12px;
 }
 
 /* ============================================================
-   ПРАВАЯ ЧАСТЬ (КАБИНЕТ ПРИЮТА)
    ============================================================ */
-
-/* Основной контейнер правой части */
 QWidget#contentWidget {
     background-color: #F7F9FC; /* Светлый фон */
     border: none;
     padding: 30px;
-}
-
-/* Заголовок окна (Кабинет приюта) */
-QLabel#pageTitle {
-    color: #2E659C; /* Твой синий */
-    font-size: 28px;
-    font-weight: 900;
-    font-family: "Trebuchet MS", "Segoe UI";
-    margin-bottom: 20px;
-}
-
-/* --- ОКНО ПРИЮТОВ --- */
-QLabel#shelterNameLabel {
-    color: #2E659C;
-    font-size: 24px;
-    font-weight: bold;
-    font-family: "Trebuchet MS";
-}
-
-QLabel#phoneLabel, QLabel#ratingLabel {
-    color: #3A4A5C;
-    font-size: 16px;
-    font-weight: 500;
-}
-
-QLabel#ratingLabel {
-    color: #F0745D; /* Красный для рейтинга */
-}
-
-QLabel#reqsLabel {
-    color: #2A9D8F; /* Зеленый для реквизитов */
-    font-weight: bold;
-    font-size: 14px;
-    margin-top: 10px;
-}
-
-QWidget#infoCard {
-    background-color: #FFFFFF;
-    border: 2px solid #F4D8CC;
-    border-radius: 15px;
-    padding: 20px;
-}
-
-QListWidget#sheltersList {
-    background-color: #FFFFFF;
-    border: 2px solid #E2E8F0;
-    border-radius: 10px;
-    padding: 5px;
-    font-size: 15px;
-}
-QListWidget#sheltersList::item {
-    padding: 12px;
-    border-bottom: 1px solid #F6E6DF;
-}
-QListWidget#sheltersList::item:selected {
-    background-color: #EFF6FF;
-    color: #2E659C;
-    font-weight: bold;
-    border-radius: 5px;
 }
 /* --- ПОЛЯ ВВОДА --- */
 QLineEdit, QPlainTextEdit, QTextEdit, QDateEdit, QSpinBox, QComboBox {
@@ -351,17 +393,22 @@ QPushButton:disabled { background-color: #B0BEC5; color: #FFFFFF; }
 
 /* --- КНОПКИ: второстепенные (бежевые) --- */
 LoginWindow QPushButton#registerBtn,
-QPushButton#rejectBtn, QPushButton#deleteBtn, QPushButton#editProfileBtn,
-QPushButton#reviewBtn, QPushButton#shelterBtn {
+QPushButton#rejectBtn, QPushButton#deleteBtn, QPushButton#editProfileBtn, QPushButton#changeLogoBtn,
+QPushButton#reviewBtn, QPushButton#shelterBtn, QPushButton#complaintBtn {
     background-color: #E7BE96;
     color: #FFFFFF;
 }
-LoginWindow QPushButton#registerBtn:hover, QPushButton#editProfileBtn:hover,
+LoginWindow QPushButton#registerBtn:hover, QPushButton#editProfileBtn:hover, QPushButton#changeLogoBtn:hover,
 QPushButton#reviewBtn:hover, QPushButton#shelterBtn:hover {
     background-color: #DDAE80;
 }
 QPushButton#rejectBtn:hover, QPushButton#deleteBtn:hover {
     background-color: #F0745D;
+}
+
+/* кнопки левой колонки кабинета приюта пониже, чтобы хватило места логотипу */
+QPushButton#changeLogoBtn, QPushButton#editProfileBtn {
+    padding: 6px 18px;
 }
 
 /* --- КНОПКИ: контурные (обновить, назад, забыли пароль) --- */

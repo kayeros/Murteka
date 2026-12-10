@@ -5,11 +5,16 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QHeader
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
+from navigation import setup_navigation
+from validators import check_no_special
+from dialogs import show_warning
+from overlay import show_form
+from navigation import swap_window
 
 from pet_card import PetCardWindow
 from rental import RentalWindow
 from adoption import AdoptionWindow
-from review import ReviewWindow
+from review import show_reviews
 from shelter import ShelterWindow
 
 def make_rounded_pixmap(pixmap, width, height, radius=12):
@@ -51,7 +56,7 @@ def make_placeholder_pixmap(width, height, radius=12):
 
     # Рисуем текст
     painter.setPen(QColor("#888888"))
-    font = QFont("Arial", 10)
+    font = QFont("Nunito", 10)
     painter.setFont(font)
     painter.drawText(result.rect(), Qt.AlignmentFlag.AlignCenter, "Нет\nфото")
     painter.end()
@@ -61,9 +66,12 @@ def make_placeholder_pixmap(width, height, radius=12):
 
 
 class CatalogWindow(QMainWindow):
-    def __init__(self, user):
+    def __init__(self, user, shelter_id=None):
         super().__init__()
         uic.loadUi('catalog.ui', self)
+
+        # Если задан shelter_id - показываем только питомцев этого приюта
+        self.shelter_filter = shelter_id
 
         # Подключаем стили, если файл существует
         if os.path.exists('style.qss'):
@@ -78,10 +86,8 @@ class CatalogWindow(QMainWindow):
         # Подсвечиваем "Главную" по умолчанию
         self.btnCatalog.setChecked(True)
 
-        self.btnCatalog.clicked.connect(lambda: self.switch_tab(self.btnCatalog))
-        self.btnShelters.clicked.connect(lambda: self.switch_tab(self.btnShelters))
-        self.btnMyPets.clicked.connect(lambda: self.switch_tab(self.btnCatalog))
         self.user = user
+        setup_navigation(self)  # переходы по боковому меню и выход
 
         pixmap_logo = QPixmap('logo.png')
         self.icon.setPixmap(pixmap_logo)
@@ -97,7 +103,6 @@ class CatalogWindow(QMainWindow):
             self.btnMyApplications.setVisible(False)
         else:
             self.btnMyPets.setVisible(False)
-            self.btnStats.setVisible(False)
             self.btnRequests.setVisible(False)
 
         # 3. Подключение сигналов фильтров
@@ -112,6 +117,7 @@ class CatalogWindow(QMainWindow):
 
         # 4. Подключение кнопок действий
         self.openBtn.clicked.connect(self.open_card)
+        self.petsTable.cellDoubleClicked.connect(lambda *_: self.open_card())  # двойной клик открывает карточку
         self.rentBtn.clicked.connect(self.open_rental)
         self.adoptBtn.clicked.connect(self.open_adoption)
 
@@ -133,6 +139,14 @@ class CatalogWindow(QMainWindow):
 
     def load_pets(self):
         """Заполняет таблицу petsTable питомцами с учетом фильтров"""
+        # Поиск без специальных символов (допустим дефис, например «Мини-Мус»)
+        try:
+            # Разрешаем буквы, цифры, пробел и дефис
+            check_no_special(self.searchEdit.text(), 'Поиск', extra='-')
+        except ValueError as error:
+            show_warning(self, "Ошибка ввода", str(error))
+            return # Прерываем загрузку, чтобы не показывать мусор
+
         self.petsTable.setRowCount(0)
         row = 0
         search = self.searchEdit.text().strip().lower()
@@ -148,6 +162,7 @@ class CatalogWindow(QMainWindow):
 
         for pet in test_data.PETS:
             # Фильтры
+            if self.shelter_filter is not None and pet['shelter_id'] != self.shelter_filter: continue
             if search not in pet['name'].lower(): continue
             if self.catRadio.isChecked() and pet['kind'] != 'Кошка': continue
             if self.dogRadio.isChecked() and pet['kind'] != 'Собака': continue
@@ -212,11 +227,23 @@ class CatalogWindow(QMainWindow):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
 
-        self.statusbar.showMessage(f'Найдено: {self.petsTable.rowCount()}')
+        message = f'Найдено: {self.petsTable.rowCount()}'
+        if self.shelter_filter is not None:
+            shelter = test_data.find_by_id(test_data.USERS, self.shelter_filter)
+            if shelter:
+                message = f"Питомцы приюта {shelter['name']}. " + message
+        self.statusbar.showMessage(message)
+
+    def reset_shelter_filter(self):
+        """Сбрасывает фильтр по приюту и показывает всех питомцев"""
+        self.shelter_filter = None
+        self.load_pets()
+
     def selected_row(self):
         """Проверяет, выбрана ли строка"""
         row = self.petsTable.currentRow()
         if row == -1:
+            show_warning(self, "Питомец не выбран", 'Выберите питомца в таблице, чтобы продолжить.')
             raise ValueError('выберите питомца в таблице')
         return row
 
@@ -236,28 +263,26 @@ class CatalogWindow(QMainWindow):
     def open_card(self):
         try:
             pet_id = self.get_selected_pet_id()
-            self.card_window = PetCardWindow(self.user, pet_id)
-            self.card_window.show()
+            show_form(self, PetCardWindow(self.user, pet_id), 'КАРТОЧКА ПИТОМЦА', max_size=(600, 720),
+                      fit_content=True, on_closed=self.load_pets)
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))
 
     def open_new_card(self):
-        self.card_window = PetCardWindow(self.user, None)
-        self.card_window.show()
+        show_form(self, PetCardWindow(self.user, None), 'НОВЫЙ ПИТОМЕЦ', max_size=(600, 720),
+                  fit_content=True, on_closed=self.load_pets)
 
     def open_rental(self):
         try:
             pet_id = self.get_selected_pet_id()
-            self.rental_window = RentalWindow(self.user, pet_id)
-            self.rental_window.show()
+            show_form(self, RentalWindow(self.user, pet_id), 'ЗАЯВКА НА ОПЕКУ')
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))
 
     def open_adoption(self):
         try:
             pet_id = self.get_selected_pet_id()
-            self.adoption_window = AdoptionWindow(self.user, pet_id)
-            self.adoption_window.show()
+            show_form(self, AdoptionWindow(self.user, pet_id), 'ЗАЯВКА НА УСЫНОВЛЕНИЕ')
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))
 
@@ -266,14 +291,12 @@ class CatalogWindow(QMainWindow):
             pet_id = self.get_selected_pet_id()
             pet = test_data.find_by_id(test_data.PETS, pet_id)
             if pet:
-                self.review_window = ReviewWindow(self.user, pet['shelter_id'])
-                self.review_window.show()
+                show_reviews(self, self.user, pet['shelter_id'])
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))
 
     def open_shelter(self):
-        self.shelter_window = ShelterWindow(self.user)
-        self.shelter_window.show()
+        swap_window(self, ShelterWindow(self.user))
 
 
 if __name__ == '__main__':

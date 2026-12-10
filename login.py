@@ -5,9 +5,11 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QWidget
 from register import RegisterWindow
+from overlay import show_form
 from catalog import CatalogWindow
 
 import test_data
+from validators import check_no_special
 
 
 class LoginWindow(QWidget):
@@ -29,6 +31,8 @@ class LoginWindow(QWidget):
             password = self.passwordEdit.text()
             if not login or not password:
                 raise ValueError('введите логин и пароль')
+            check_no_special(login, 'Логин')
+            check_no_special(password, 'Пароль')
 
             found = None
             for user in test_data.USERS:
@@ -50,9 +54,8 @@ class LoginWindow(QWidget):
         self.errorLabel.setText('Обратитесь к администратору приюта')
 
     def open_register(self):
-        self.register_window = RegisterWindow(self)
-        self.register_window.show()
-        self.hide()
+        # регистрация открывается панелью внутри окна входа; окно при необходимости ненадолго растёт
+        show_form(self, RegisterWindow(self), 'РЕГИСТРАЦИЯ', grow_host_to=(560, 640))
 
 
 if __name__ == '__main__':

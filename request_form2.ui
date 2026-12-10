@@ -1,0 +1,526 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ui version="4.0">
+  <class>Form</class>
+  <widget class="QWidget" name="Form">
+    <property name="geometry">
+      <rect>
+        <x>0</x>
+        <y>0</y>
+        <width>540</width>
+        <height>560</height>
+      </rect>
+    </property>
+    <property name="windowTitle">
+      <string>Заявка на питомца</string>
+    </property>
+    <layout class="QVBoxLayout" name="rootLayout">
+      <property name="spacing">
+        <number>12</number>
+      </property>
+      <property name="leftMargin">
+        <number>4</number>
+      </property>
+      <property name="topMargin">
+        <number>4</number>
+      </property>
+      <property name="rightMargin">
+        <number>4</number>
+      </property>
+      <property name="bottomMargin">
+        <number>4</number>
+      </property>
+      <item>
+        <widget class="QWidget" name="infoWidget" native="true">
+          <layout class="QVBoxLayout" name="infoLayout">
+            <property name="spacing">
+              <number>16</number>
+            </property>
+            <property name="leftMargin">
+              <number>22</number>
+            </property>
+            <property name="topMargin">
+              <number>22</number>
+            </property>
+            <property name="rightMargin">
+              <number>22</number>
+            </property>
+            <property name="bottomMargin">
+              <number>20</number>
+            </property>
+            <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_2">
+                <item>
+                  <layout class="QVBoxLayout" name="leftLayout">
+                    <property name="spacing">
+                      <number>0</number>
+                    </property>
+                    <property name="leftMargin">
+                      <number>0</number>
+                    </property>
+                    <property name="topMargin">
+                      <number>0</number>
+                    </property>
+                    <property name="rightMargin">
+                      <number>0</number>
+                    </property>
+                    <property name="bottomMargin">
+                      <number>0</number>
+                    </property>
+                    <item alignment="Qt::AlignTop">
+                      <widget class="QLabel" name="photoLabel">
+                        <property name="minimumSize">
+                          <size>
+                            <width>200</width>
+                            <height>250</height>
+                          </size>
+                        </property>
+                        <property name="maximumSize">
+                          <size>
+                            <width>200</width>
+                            <height>250</height>
+                          </size>
+                        </property>
+                        <property name="text">
+                          <string />
+                        </property>
+                        <property name="scaledContents">
+                          <bool>true</bool>
+                        </property>
+                        <widget class="QLabel" name="statusLabel">
+                          <property name="geometry">
+                            <rect>
+                              <x>10</x>
+                              <y>212</y>
+                              <width>110</width>
+                              <height>28</height>
+                            </rect>
+                          </property>
+                          <property name="text">
+                            <string>Статус</string>
+                          </property>
+                        </widget>
+                      </widget>
+                    </item>
+                    <item>
+                      <spacer name="verticalSpacer_2">
+                        <property name="orientation">
+                          <enum>Qt::Vertical</enum>
+                        </property>
+                        <property name="sizeHint" stdset="0">
+                          <size>
+                            <width>0</width>
+                            <height>10</height>
+                          </size>
+                        </property>
+                      </spacer>
+                    </item>
+                  </layout>
+                </item>
+                <item>
+                  <layout class="QVBoxLayout" name="verticalLayout">
+                    <property name="spacing">
+                      <number>8</number>
+                    </property>
+                    <property name="leftMargin">
+                      <number>0</number>
+                    </property>
+                    <property name="topMargin">
+                      <number>0</number>
+                    </property>
+                    <property name="rightMargin">
+                      <number>0</number>
+                    </property>
+                    <property name="bottomMargin">
+                      <number>0</number>
+                    </property>
+                    <item>
+                      <widget class="QLineEdit" name="nameEdit">
+                        <property name="placeholderText">
+                          <string>Кличка</string>
+                        </property>
+                      </widget>
+                    </item>
+                    <item>
+                      <widget class="QLabel" name="shelterName">
+                        <property name="text">
+                          <string>Приют</string>
+                        </property>
+                        <property name="wordWrap">
+                          <bool>true</bool>
+                        </property>
+                      </widget>
+                    </item>
+                    <item>
+                      <widget class="QWidget" name="tilesBox">
+                        <layout class="QVBoxLayout" name="tilesLayout">
+                          <property name="spacing">
+                            <number>8</number>
+                          </property>
+                          <property name="leftMargin">
+                            <number>0</number>
+                          </property>
+                          <property name="topMargin">
+                            <number>0</number>
+                          </property>
+                          <property name="rightMargin">
+                            <number>0</number>
+                          </property>
+                          <property name="bottomMargin">
+                            <number>0</number>
+                          </property>
+                          <item>
+                            <layout class="QHBoxLayout" name="tilesRow1">
+                              <property name="spacing">
+                                <number>8</number>
+                              </property>
+                              <item>
+                                <widget class="QFrame" name="ageTile">
+                                  <layout class="QVBoxLayout" name="ageTileLayout">
+                                    <property name="spacing">
+                                      <number>0</number>
+                                    </property>
+                                    <property name="leftMargin">
+                                      <number>12</number>
+                                    </property>
+                                    <property name="topMargin">
+                                      <number>8</number>
+                                    </property>
+                                    <property name="rightMargin">
+                                      <number>12</number>
+                                    </property>
+                                    <property name="bottomMargin">
+                                      <number>9</number>
+                                    </property>
+                                    <item>
+                                      <widget class="QLabel" name="ageCaption">
+                                        <property name="text">
+                                          <string>Возраст</string>
+                                        </property>
+                                      </widget>
+                                    </item>
+                                    <item>
+                                      <widget class="QLabel" name="ageValue">
+                                        <property name="text">
+                                          <string />
+                                        </property>
+                                        <property name="wordWrap">
+                                          <bool>true</bool>
+                                        </property>
+                                      </widget>
+                                    </item>
+                                  </layout>
+                                </widget>
+                              </item>
+                              <item>
+                                <widget class="QFrame" name="sexTile">
+                                  <layout class="QVBoxLayout" name="sexTileLayout">
+                                    <property name="spacing">
+                                      <number>0</number>
+                                    </property>
+                                    <property name="leftMargin">
+                                      <number>12</number>
+                                    </property>
+                                    <property name="topMargin">
+                                      <number>8</number>
+                                    </property>
+                                    <property name="rightMargin">
+                                      <number>12</number>
+                                    </property>
+                                    <property name="bottomMargin">
+                                      <number>9</number>
+                                    </property>
+                                    <item>
+                                      <widget class="QLabel" name="sexCaption">
+                                        <property name="text">
+                                          <string>Пол</string>
+                                        </property>
+                                      </widget>
+                                    </item>
+                                    <item>
+                                      <widget class="QLabel" name="sexValue">
+                                        <property name="text">
+                                          <string />
+                                        </property>
+                                        <property name="wordWrap">
+                                          <bool>true</bool>
+                                        </property>
+                                      </widget>
+                                    </item>
+                                  </layout>
+                                </widget>
+                              </item>
+                            </layout>
+                          </item>
+                          <item>
+                            <layout class="QHBoxLayout" name="tilesRow2">
+                              <property name="spacing">
+                                <number>8</number>
+                              </property>
+                              <item>
+                                <widget class="QFrame" name="kindTile">
+                                  <layout class="QVBoxLayout" name="kindTileLayout">
+                                    <property name="spacing">
+                                      <number>0</number>
+                                    </property>
+                                    <property name="leftMargin">
+                                      <number>12</number>
+                                    </property>
+                                    <property name="topMargin">
+                                      <number>8</number>
+                                    </property>
+                                    <property name="rightMargin">
+                                      <number>12</number>
+                                    </property>
+                                    <property name="bottomMargin">
+                                      <number>9</number>
+                                    </property>
+                                    <item>
+                                      <widget class="QLabel" name="kindCaption">
+                                        <property name="text">
+                                          <string>Вид</string>
+                                        </property>
+                                      </widget>
+                                    </item>
+                                    <item>
+                                      <widget class="QLabel" name="kindValue">
+                                        <property name="text">
+                                          <string />
+                                        </property>
+                                        <property name="wordWrap">
+                                          <bool>true</bool>
+                                        </property>
+                                      </widget>
+                                    </item>
+                                  </layout>
+                                </widget>
+                              </item>
+                              <item>
+                                <widget class="QFrame" name="breedTile">
+                                  <layout class="QVBoxLayout" name="breedTileLayout">
+                                    <property name="spacing">
+                                      <number>0</number>
+                                    </property>
+                                    <property name="leftMargin">
+                                      <number>12</number>
+                                    </property>
+                                    <property name="topMargin">
+                                      <number>8</number>
+                                    </property>
+                                    <property name="rightMargin">
+                                      <number>12</number>
+                                    </property>
+                                    <property name="bottomMargin">
+                                      <number>9</number>
+                                    </property>
+                                    <item>
+                                      <widget class="QLabel" name="breedCaption">
+                                        <property name="text">
+                                          <string>Порода</string>
+                                        </property>
+                                      </widget>
+                                    </item>
+                                    <item>
+                                      <widget class="QLabel" name="breedValue">
+                                        <property name="text">
+                                          <string />
+                                        </property>
+                                        <property name="wordWrap">
+                                          <bool>true</bool>
+                                        </property>
+                                      </widget>
+                                    </item>
+                                  </layout>
+                                </widget>
+                              </item>
+                            </layout>
+                          </item>
+                        </layout>
+                      </widget>
+                    </item>
+                    <item>
+                      <widget class="QLabel" name="descLabel">
+                        <property name="text">
+                          <string />
+                        </property>
+                        <property name="wordWrap">
+                          <bool>true</bool>
+                        </property>
+                      </widget>
+                    </item>
+                    <item>
+                      <spacer name="verticalSpacer_3">
+                        <property name="orientation">
+                          <enum>Qt::Vertical</enum>
+                        </property>
+                        <property name="sizeHint" stdset="0">
+                          <size>
+                            <width>0</width>
+                            <height>10</height>
+                          </size>
+                        </property>
+                      </spacer>
+                    </item>
+                  </layout>
+                </item>
+                <property name="spacing">
+                  <number>22</number>
+                </property>
+                <property name="leftMargin">
+                  <number>0</number>
+                </property>
+                <property name="topMargin">
+                  <number>0</number>
+                </property>
+                <property name="rightMargin">
+                  <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                  <number>0</number>
+                </property>
+              </layout>
+            </item>
+            <item>
+              <widget class="QFrame" name="reqDivider">
+                <property name="maximumSize">
+                  <size>
+                    <width>16777215</width>
+                    <height>1</height>
+                  </size>
+                </property>
+                <property name="minimumSize">
+                  <size>
+                    <width>0</width>
+                    <height>1</height>
+                  </size>
+                </property>
+                <property name="frameShape">
+                  <enum>QFrame::NoFrame</enum>
+                </property>
+              </widget>
+            </item>
+            <item>
+              <widget class="QWidget" name="reqBox">
+                <layout class="QVBoxLayout" name="reqLayout">
+                  <property name="spacing">
+                    <number>8</number>
+                  </property>
+                  <property name="leftMargin">
+                    <number>0</number>
+                  </property>
+                  <property name="topMargin">
+                    <number>0</number>
+                  </property>
+                  <property name="rightMargin">
+                    <number>0</number>
+                  </property>
+                  <property name="bottomMargin">
+                    <number>0</number>
+                  </property>
+                  <item>
+                    <widget class="QLabel" name="reqCaption">
+                      <property name="text">
+                        <string>Данные заявки</string>
+                      </property>
+                    </widget>
+                  </item>
+                  <item>
+                    <widget class="QWidget" name="reqTilesBox">
+                      <layout class="QGridLayout" name="reqTilesLayout">
+                        <property name="spacing">
+                          <number>8</number>
+                        </property>
+                        <property name="leftMargin">
+                          <number>0</number>
+                        </property>
+                        <property name="topMargin">
+                          <number>0</number>
+                        </property>
+                        <property name="rightMargin">
+                          <number>0</number>
+                        </property>
+                        <property name="bottomMargin">
+                          <number>0</number>
+                        </property>
+                      </layout>
+                    </widget>
+                  </item>
+                  <item>
+                    <widget class="QLabel" name="reqTextCaption">
+                      <property name="text">
+                        <string>Комментарий заявителя</string>
+                      </property>
+                    </widget>
+                  </item>
+                  <item>
+                    <widget class="QLabel" name="reqTextLabel">
+                      <property name="text">
+                        <string />
+                      </property>
+                      <property name="wordWrap">
+                        <bool>true</bool>
+                      </property>
+                    </widget>
+                  </item>
+                </layout>
+              </widget>
+            </item>
+          </layout>
+        </widget>
+      </item>
+      <item>
+        <layout class="QHBoxLayout" name="buttonLayout">
+          <item>
+            <spacer name="horizontalSpacer_2">
+              <property name="orientation">
+                <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+                <size>
+                  <width>40</width>
+                  <height>20</height>
+                </size>
+              </property>
+            </spacer>
+          </item>
+          <item>
+            <widget class="QPushButton" name="deleteBtn">
+              <property name="text">
+                <string>Отозвать заявку</string>
+              </property>
+            </widget>
+          </item>
+          <item>
+            <widget class="QPushButton" name="rejectBtn">
+              <property name="text">
+                <string>Отклонить</string>
+              </property>
+            </widget>
+          </item>
+          <item>
+            <widget class="QPushButton" name="approveBtn">
+              <property name="text">
+                <string>Принять</string>
+              </property>
+            </widget>
+          </item>
+        </layout>
+      </item>
+      <item>
+        <widget class="QLabel" name="errorLabel">
+          <property name="text">
+            <string />
+          </property>
+          <property name="wordWrap">
+            <bool>true</bool>
+          </property>
+        </widget>
+      </item>
+    </layout>
+  </widget>
+  <resources />
+  <connections />
+  <buttongroups>
+    <buttongroup name="sexGroup" />
+    <buttongroup name="kindGroup" />
+  </buttongroups>
+</ui>

@@ -37,6 +37,9 @@ class RentalWindow(QWidget):
         try:
             days = self.dateFromEdit.date().daysTo(self.dateToEdit.date())
 
+            if not self.agreeCheckBox.isChecked():
+                raise ValueError('Подтвердите обязательства: поставьте галочку')
+
             if days < 1:
                 raise ValueError('Дата окончания должна быть позже даты начала')
 

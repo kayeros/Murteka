@@ -258,7 +258,7 @@
       </widget>
      </item>
      <item>
-      <widget class="QWidget" name="contentWidget" native="true">
+      <widget class="QWidget" name="contentWidget_2" native="true">
        <property name="minimumSize">
         <size>
          <width>890</width>

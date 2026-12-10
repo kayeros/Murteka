@@ -6,6 +6,10 @@ from PyQt6.QtWidgets import QApplication, QWidget, QFileDialog
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
+from validators import check_no_special
+
+PHOTO_W, PHOTO_H = 200, 250  # должны совпадать с размером photoLabel в pet_card2.ui
+OK_STYLE = 'color:#1F7A6F;'  # зелёный для «Сохранено», ошибки остаются цвета из style.qss
 
 
 def make_rounded_pixmap(pixmap, width, height, radius=12):
@@ -35,11 +39,29 @@ def make_placeholder_pixmap(width, height, radius=12):
     path.addRoundedRect(0, 0, width, height, radius, radius)
     painter.fillPath(path, QColor("#E0E0E0"))
     painter.setPen(QColor("#888888"))
-    font = QFont("Arial", 10)
+    font = QFont("Nunito", 10)
     painter.setFont(font)
     painter.drawText(result.rect(), Qt.AlignmentFlag.AlignCenter, "Нет\nфото")
     painter.end()
     return result
+
+
+def age_text(age):
+    """1 год, 2 года, 5 лет"""
+    if 11 <= age % 100 <= 14:
+        word = 'лет'
+    elif age % 10 == 1:
+        word = 'год'
+    elif 2 <= age % 10 <= 4:
+        word = 'года'
+    else:
+        word = 'лет'
+    return f'{age} {word}'
+
+
+BADGE = 'background-color:#FFFFFF;border-radius:14px;padding:5px 12px;font-size:13px;font-weight:700;color:'
+BADGE_FREE = BADGE + '#1F7A6F;'
+BADGE_BUSY = BADGE + '#D95C45;'
 
 
 class PetCardWindow(QWidget):
@@ -52,6 +74,8 @@ class PetCardWindow(QWidget):
         self.user = user
         self.pet_id = pet_id
         self.is_edit_mode = False
+        self.errorLabel.hide()  # покажется, когда появится сообщение
+        self.descriptionEdit.setMaximumHeight(120)  # поле описания не раздувает окно
 
         # Подключаем кнопки
         self.saveBtn.clicked.connect(self.save)
@@ -64,7 +88,9 @@ class PetCardWindow(QWidget):
         if self.pet_id is not None:
             self.load_pet()
         else:
-            self.statusLabel.setText('Статус: свободен')
+            self.set_status('свободен')
+            self.shelterName.setText(self.user['name'])
+            self.photoLabel.setPixmap(make_placeholder_pixmap(PHOTO_W, PHOTO_H, radius=18))
             self.enable_edit_mode()
 
             # --- НАСТРОЙКА ПРАВ ДОСТУПА ---
@@ -72,6 +98,7 @@ class PetCardWindow(QWidget):
             # Если зашел пользователь:
             self.editBtn.hide()
             self.saveBtn.hide()
+            self.deleteBtn.hide()
             self.set_read_only(True)
             self.adoptBtn.show()
             self.rentBtn.show()
@@ -79,9 +106,21 @@ class PetCardWindow(QWidget):
             # Если зашел приют:
             self.adoptBtn.hide()
             self.rentBtn.hide()
-            self.editBtn.show()
-            self.saveBtn.hide()  # <-- ИСПРАВЛЕНО: Сохранить скрыто до нажатия Редактировать
-            self.set_read_only(True)
+            if self.pet_id is None:
+                # новый питомец: сразу режим редактирования
+                self.editBtn.hide()
+                self.saveBtn.show()
+                self.set_read_only(False)
+            else:
+                self.editBtn.show()
+                self.saveBtn.hide()  # <-- ИСПРАВЛЕНО: Сохранить скрыто до нажатия Редактировать
+                self.set_read_only(True)
+
+    def show_message(self, text, ok=False):
+        """Строка под кнопками: пустая строка скрыта, чтобы не оставалось пустого места"""
+        self.errorLabel.setStyleSheet(OK_STYLE if ok else '')
+        self.errorLabel.setText(text)
+        self.errorLabel.setVisible(bool(text))
 
     def on_photo_clicked(self, event):
         """Клик по фото (только для приюта в режиме редактирования)"""
@@ -98,13 +137,39 @@ class PetCardWindow(QWidget):
         self.dogRadio.setEnabled(not readonly)
         self.maleRadio.setEnabled(not readonly)
         self.femaleRadio.setEnabled(not readonly)
+        self.refresh_view()
+
+    def set_status(self, status):
+        """Статус бейджем на фото: зелёный - свободен, оранжевый - уже занят"""
+        self.statusLabel.setText('●  ' + status[:1].upper() + status[1:])
+        self.statusLabel.setStyleSheet(BADGE_FREE if status == 'свободен' else BADGE_BUSY)
+        self.statusLabel.ensurePolished()
+        self.statusLabel.adjustSize()
+        self.statusLabel.move(10, PHOTO_H - self.statusLabel.height() - 10)
+        self.statusLabel.raise_()
+
+    def refresh_view(self):
+        """Просмотр: плитки и текст. Редактирование: поля ввода."""
+        edit = self.is_edit_mode
+        age = self.ageEdit.text().strip()
+        self.ageValue.setText(age_text(int(age)) if age.isdigit() else (age or '—'))
+        self.sexValue.setText('Девочка' if self.femaleRadio.isChecked() else 'Мальчик')
+        self.kindValue.setText('Собака' if self.dogRadio.isChecked() else 'Кошка')
+        self.breedValue.setText(self.breedEdit.text().strip() or '—')
+        description = self.descriptionEdit.toPlainText().strip()
+        self.descLabel.setText(description or 'Описания пока нет.')
+
+        for widget in (self.tilesBox, self.descLabel):
+            widget.setVisible(not edit)
+        for widget in (self.breedEdit, self.ageEdit, self.kindRow, self.sexRow, self.descriptionEdit):
+            widget.setVisible(edit)
 
     def enable_edit_mode(self):
         self.is_edit_mode = True
         self.set_read_only(False)
         self.editBtn.hide()
         self.saveBtn.show()
-        self.errorLabel.setText("")  # <-- ИСПРАВЛЕНО: Очищаем надпись "Сохранено"
+        self.show_message("")  # <-- ИСПРАВЛЕНО: Очищаем надпись "Сохранено"
         self.nameEdit.setFocus()
 
     def load_pet(self):
@@ -127,7 +192,7 @@ class PetCardWindow(QWidget):
             else:
                 self.maleRadio.setChecked(True)
 
-            self.statusLabel.setText(f"Статус: {pet['status']}")
+            self.set_status(pet['status'])
             self.load_photo(pet)
 
     def load_photo(self, pet):
@@ -135,10 +200,10 @@ class PetCardWindow(QWidget):
         pet_photo_name = pet.get('photo', pet['name'].lower() + '.png')
         if os.path.exists(pet_photo_name):
             pixmap = QPixmap(pet_photo_name)
-            rounded_pixmap = make_rounded_pixmap(pixmap, 250, 250, radius=15)
+            rounded_pixmap = make_rounded_pixmap(pixmap, PHOTO_W, PHOTO_H, radius=18)
             self.photoLabel.setPixmap(rounded_pixmap)
         else:
-            placeholder = make_placeholder_pixmap(250, 250, radius=15)
+            placeholder = make_placeholder_pixmap(PHOTO_W, PHOTO_H, radius=18)
             self.photoLabel.setPixmap(placeholder)
 
     def change_photo(self):
@@ -147,25 +212,32 @@ class PetCardWindow(QWidget):
             new_photo_name = self.nameEdit.text().strip().lower() + '.png'
             try:
                 shutil.copy(file_name, new_photo_name)
-                self.load_photo(self.nameEdit.text().strip())
+                self.load_photo({'name': self.nameEdit.text().strip(), 'photo': new_photo_name})
             except Exception as e:
-                self.errorLabel.setText(f"Ошибка при загрузке фото: {e}")
+                self.show_message(f"Ошибка при загрузке фото: {e}")
 
     def save(self):
         try:
             name = self.nameEdit.text().strip()
             if not name:
                 raise ValueError('Кличка не может быть пустой')
+            check_no_special(name, 'Кличка', extra='-')
 
             age_text = self.ageEdit.text().strip()
+            check_no_special(age_text, 'Возраст')
             if not age_text.isdigit():
                 raise ValueError('Возраст должен быть числом')
             age = int(age_text)
+            if not 0 < age < 30:
+                raise ValueError('Возраст должен быть больше 0 и меньше 30')
 
             kind = 'Собака' if self.dogRadio.isChecked() else 'Кошка'
             sex = 'ж' if self.femaleRadio.isChecked() else 'м'
             breed = self.breedEdit.text().strip()
+            check_no_special(breed, 'Порода', extra='-')
             description = self.descriptionEdit.toPlainText().strip()
+            # в описании кроме букв и цифр можно обычную пунктуацию и переносы строк
+            check_no_special(description, 'Описание', extra='-.,!?:;()«»"\'—\n')
 
             if self.pet_id is None:
                 new_id = test_data.next_id(test_data.PETS)
@@ -181,7 +253,7 @@ class PetCardWindow(QWidget):
                     'status': 'свободен'
                 })
                 self.pet_id = new_id
-                self.statusLabel.setText('Статус: свободен')
+                self.set_status('свободен')
             else:
                 pet = test_data.find_by_id(test_data.PETS, self.pet_id)
                 pet['name'] = name
@@ -191,7 +263,7 @@ class PetCardWindow(QWidget):
                 pet['sex'] = sex
                 pet['description'] = description
 
-            self.errorLabel.setText("Сохранено ✓")
+            self.show_message("Сохранено ✓", ok=True)
 
             # Возвращаемся в режим чтения
             self.is_edit_mode = False
@@ -200,7 +272,7 @@ class PetCardWindow(QWidget):
             self.editBtn.show()
 
         except ValueError as error:
-            self.errorLabel.setText(str(error))
+            self.show_message(str(error))
 
 
 if __name__ == '__main__':

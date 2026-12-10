@@ -6,6 +6,10 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QHeader
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
+from navigation import setup_navigation
+from validators import check_no_special
+from pet_card import PetCardWindow
+from overlay import show_form
 
 
 class MyPetsWindow(QMainWindow):
@@ -28,6 +32,8 @@ class MyPetsWindow(QMainWindow):
         self.refreshBtn.clicked.connect(self.load_pets)
         self.searchEdit.textChanged.connect(self.load_pets)
         self.freeCheck.stateChanged.connect(self.load_pets)
+        self.openBtn.clicked.connect(self.open_card)
+        self.petsTable.cellDoubleClicked.connect(lambda *_: self.open_card())  # двойной клик открывает карточку
         self.catRadio.toggled.connect(self.load_pets)
         self.dogRadio.toggled.connect(self.load_pets)
         self.allRadio.toggled.connect(self.load_pets)
@@ -40,17 +46,15 @@ class MyPetsWindow(QMainWindow):
             Qt.TransformationMode.SmoothTransformation # Делать картинку гладкой
         ))
         # кнопки csv
-        #self.btnSaveCsv.clicked.connect(self.save_to_csv)
-        #self.btnLoadCsv.clicked.connect(self.load_from_csv)
+        self.btnSaveCsv.clicked.connect(self.save_to_csv)
+        self.btnLoadCsv.clicked.connect(self.load_from_csv)
         self.btnCatalog.setCheckable(True)
         self.btnShelters.setCheckable(True)
         self.btnMyPets.setCheckable(True)
         # Подсвечиваем "Главную" по умолчанию
         self.btnMyPets.setChecked(True)
 
-        self.btnCatalog.clicked.connect(lambda: self.switch_tab(self.btnCatalog))
-        self.btnShelters.clicked.connect(lambda: self.switch_tab(self.btnShelters))
-        self.btnMyPets.clicked.connect(lambda: self.switch_tab(self.btnMyPets))
+        setup_navigation(self)  # переходы по боковому меню и выход
 
         self.load_pets()
 
@@ -85,7 +89,7 @@ class MyPetsWindow(QMainWindow):
         painter.fillPath(path, QColor("#E0E0E0"))
 
         painter.setPen(QColor("#888888"))
-        painter.setFont(QFont("Arial", 10))
+        painter.setFont(QFont("Nunito", 10))
         painter.drawText(result.rect(), Qt.AlignmentFlag.AlignCenter, "Нет\nфото")
         painter.end()
         return result
@@ -99,7 +103,33 @@ class MyPetsWindow(QMainWindow):
         # Включаем выделение на нажатой
         active_btn.setChecked(True)
         # Тут в будущем нужно прописать логику смены страниц
+    def selected_row(self):
+        # карточку можно открыть только если выбран питомец
+        row = self.petsTable.currentRow()
+        if row == -1:
+            raise ValueError('выберите карточку питомца в таблице')
+        return row
+
+    def open_card(self):
+        try:
+            row = self.selected_row()
+            item = self.petsTable.item(row, 0)
+            pet_id = item.data(Qt.ItemDataRole.UserRole) if item else None
+            if pet_id is None:
+                raise ValueError('не удалось получить ID питомца')
+            show_form(self, PetCardWindow(self.user, int(pet_id)), 'КАРТОЧКА ПИТОМЦА', max_size=(600, 720),
+                      fit_content=True, on_closed=self.load_pets)
+        except ValueError as error:
+            self.statusbar.showMessage('Ошибка: ' + str(error))
+
     def load_pets(self):
+        # поиск без специальных символов (допустим дефис)
+        try:
+            check_no_special(self.searchEdit.text(), 'Поиск', extra='-')
+        except ValueError as error:
+            self.statusbar.showMessage('Ошибка: ' + str(error))
+            return
+
         self.petsTable.setRowCount(0)
         row_idx = 0
         search_text = self.searchEdit.text().strip().lower()

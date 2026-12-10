@@ -5,7 +5,10 @@ from PyQt6.QtWidgets import QApplication, QMainWindow
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt
 import test_data
-from review import ReviewWindow  # Окно отзывов Вероники
+from navigation import setup_navigation, swap_window
+from validators import check_no_special, check_not_empty
+from review import show_reviews  # Отзывы Вероники (панель поверх окна)
+from complaint import show_complaint  # Жалоба на приют (панель поверх окна)
 from catalog import CatalogWindow  # Чтобы вернуться назад
 
 
@@ -42,29 +45,61 @@ class SheltersWindow(QMainWindow):
         # Подключаем клик по списку к функции показа информации
         self.sheltersList.itemClicked.connect(self.show_shelter_info)
 
+        # Поиск: по Enter. Если поле очистили - возвращаем полный список
+        self.searchEdit.returnPressed.connect(self.search_shelters)
+        self.searchEdit.textChanged.connect(self.on_search_changed)
+
         # Подключаем кнопку "Оставить отзыв"
         self.reviewBtn.clicked.connect(self.open_review)
 
-        # Подключаем кнопку "Главная" (возврат в каталог)
-        self.btnCatalog.clicked.connect(self.go_to_catalog)
+        # Подключаем кнопку "Пожаловаться"
+        self.complaintBtn.clicked.connect(self.open_complaint)
 
-        # Подключаем кнопку "Мои заявки" (если нужно, или можно оставить заглушку)
-        self.btnMyApplications.clicked.connect(self.go_to_catalog)  # Пока просто возвращает в каталог
+        # Подключаем кнопку "Просмотреть питомцев"
+        self.allPetsBtn.clicked.connect(self.open_shelter_pets)
 
-        # Подключаем кнопку "Выйти"
-        self.logoutBtn.clicked.connect(self.logout)
+        # Боковое меню (Главная, Мои заявки, Питомцы, Кабинет...) и кнопка "Выйти"
+        setup_navigation(self)
 
-    def load_shelters(self):
-        """Загружает список всех приютов в QListWidget"""
+    def on_search_changed(self, text):
+        """Когда поле поиска очищено - показываем все приюты"""
+        if not text.strip():
+            self.load_shelters()
+
+    def search_shelters(self):
+        """Поиск приюта по названию (по нажатию Enter)"""
+        try:
+            text = self.searchEdit.text().strip()
+            check_not_empty(text, 'Ошибка: введите название приюта для поиска')
+            check_no_special(text, 'Поиск', extra='-')
+            self.load_shelters(text.lower())
+            if self.sheltersList.count() == 0:
+                self.statusbar.showMessage('Приюты не найдены')
+            else:
+                self.statusbar.showMessage(f'Найдено: {self.sheltersList.count()}')
+        except ValueError as error:
+            self.statusbar.showMessage(str(error))
+
+    def load_shelters(self, search=''):
+        """Загружает список приютов (можно с фильтром по названию) в QListWidget"""
         self.sheltersList.clear()
         self.shelter_ids = []  # Для хранения ID приютов
 
         for user in test_data.USERS:
             if user['role'] == 'shelter':
+                if search not in user['name'].lower():
+                    continue
                 # Добавляем название в список
                 self.sheltersList.addItem(user['name'])
                 # Запоминаем ID
                 self.shelter_ids.append(user['id'])
+
+        # Ничего не найдено - очищаем правую карточку, чтобы не висел прошлый приют
+        if self.sheltersList.count() == 0:
+            self.shelterNameLabel_2.setText('')
+            self.phoneLabel.setText('')
+            self.ratingLabel.setText('')
+            self.shelterLogo.clear()
 
         # Если есть приюты, автоматически выбираем первый
         if self.sheltersList.count() > 0:
@@ -81,7 +116,7 @@ class SheltersWindow(QMainWindow):
 
         if shelter:
             # 1. Название и телефон
-            self.shelterNameLabel_content.setText(shelter['name'])
+            self.shelterNameLabel_2.setText(shelter['name'])
             self.phoneLabel.setText(f"Тел: {shelter['phone']}")
 
             # 2. Считаем средний рейтинг
@@ -93,31 +128,40 @@ class SheltersWindow(QMainWindow):
                 self.ratingLabel.setText("Рейтинг: нет отзывов")
 
             # 3. Загружаем логотип
-            logo_file = f"shelter_{shelter['id']}.png"
+            logo_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"shelter_{shelter['id']}.png")
             if os.path.exists(logo_file):
                 pixmap = QPixmap(logo_file)
                 self.shelterLogo.setPixmap(pixmap.scaled(150, 150, Qt.AspectRatioMode.KeepAspectRatio))
             else:
                 self.shelterLogo.setText("Нет логотипа")
 
-            # 4. Реквизиты (если мы их добавили в test_data, иначе заглушка)
-            # Если у тебя в test_data есть поле 'reqs', раскомментируй строку ниже:
-            # self.reqsLabel.setText(f"Помощь: {shelter.get('reqs', 'Не указаны')}")
-            self.reqsLabel.setText("Помощь: перевод по номеру телефона")
-
     def open_review(self):
-        """Открывает окно отзывов для выбранного приюта"""
+        """Открывает отзывы выбранного приюта панелью поверх окна"""
         row = self.sheltersList.currentRow()
         if row != -1:
             shelter_id = self.shelter_ids[row]
-            self.review_window = ReviewWindow(self.user, shelter_id)
-            self.review_window.show()
+            show_reviews(self, self.user, shelter_id)
+
+    def open_complaint(self):
+        """Открывает форму жалобы на выбранный приют панелью поверх окна"""
+        row = self.sheltersList.currentRow()
+        if row == -1:
+            self.statusbar.showMessage('Выберите приют в списке')
+            return
+        show_complaint(self, self.user, self.shelter_ids[row])
+
+    def open_shelter_pets(self):
+        """Открывает каталог с питомцами выбранного приюта"""
+        row = self.sheltersList.currentRow()
+        if row == -1:
+            self.statusbar.showMessage('Выберите приют в списке')
+            return
+        shelter_id = self.shelter_ids[row]
+        swap_window(self, CatalogWindow(self.user, shelter_id))
 
     def go_to_catalog(self):
         """Возврат в окно каталога"""
-        self.catalog_window = CatalogWindow(self.user)
-        self.catalog_window.show()
-        self.close()
+        swap_window(self, CatalogWindow(self.user))
 
     def logout(self):
         """Выход (возврат на окно входа)"""

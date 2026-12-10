@@ -1,9 +1,11 @@
 import sys
+import os
 
 from PyQt6 import uic
 from PyQt6.QtWidgets import QApplication, QWidget
 
 import test_data
+from validators import check_no_special
 
 class RegisterWindow(QWidget):
 
@@ -31,6 +33,12 @@ class RegisterWindow(QWidget):
             if not login or not name or not password or not password2:
                 raise ValueError('Заполнены не все поля')
 
+            check_no_special(login, 'Логин')
+            # в названиях приютов встречаются кавычки-ёлочки и дефис
+            check_no_special(name, 'Имя', extra='-«»')
+            check_no_special(password, 'Пароль')
+            check_no_special(password2, 'Повтор пароля')
+
             if not self.phoneEdit.hasAcceptableInput():
                 raise ValueError('Введите телефон полностью')
 
@@ -49,8 +57,15 @@ class RegisterWindow(QWidget):
             else:
                 role = 'user'
 
+            new_id = test_data.next_id(test_data.USERS)
+            # у нового аккаунта своего фото ещё нет -> показывается profile-placeholder.png;
+            # старый user_<id>.png от прошлых запусков с таким же id удаляем, чтобы он не «достался» новичку
+            old_photo = os.path.join(os.path.dirname(os.path.abspath(__file__)), f'user_{new_id}.png')
+            if os.path.exists(old_photo):
+                os.remove(old_photo)
+
             test_data.USERS.append({
-                'id': test_data.next_id(test_data.USERS),
+                'id': new_id,
                 'login': login,
                 'password': password,
                 'role': role,
