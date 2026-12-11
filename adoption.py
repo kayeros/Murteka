@@ -76,7 +76,7 @@ class AdoptionWindow(QWidget):
             'background:#FFFFFF;}'
             'QCheckBox::indicator:hover{border-color:#2E659C;}'
             'QCheckBox::indicator:checked{background:#2E659C;border:2px solid #2E659C;'
-            f"image:url({(ROOT / 'icon-check-white.png').as_posix()});}}"
+            f"image:url({(ROOT / 'images/icon-check-white.png').as_posix()});}}"
             'QCheckBox::indicator:disabled{background:#EEF2F7;border:2px solid #D5DDE8;}')
         self.errorLabel.setTextFormat(Qt.TextFormat.PlainText)
         self.petLabel.setTextFormat(Qt.TextFormat.PlainText)
@@ -178,7 +178,7 @@ class AdoptionWindow(QWidget):
             pixmap = QPixmap(str(photo)) if photo.is_file() else QPixmap()
             if pixmap.isNull():
                 # Не выдаём чужое фото за питомца: нейтральный значок проекта.
-                pixmap = QPixmap(str(ROOT / 'free-icon-paw-672716.png'))
+                pixmap = QPixmap(str(ROOT / 'images/free-icon-paw-672716.png'))
                 self.photoLabel.setToolTip('Фотография питомца пока не добавлена')
             if not pixmap.isNull():
                 self.photoLabel.setPixmap(pixmap.scaled(160, 115, Qt.AspectRatioMode.KeepAspectRatio,

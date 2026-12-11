@@ -223,9 +223,9 @@ class ReviewOverlay(PanelOverlay):
             self.bars[n] = (bar, count)
 
         self.shelterPhoto = QLabel()
-        image = QPixmap(str(Path(__file__).with_name(f'shelter_{self.shelter_id}.png')))
+        image = QPixmap(str(Path(__file__).resolve().parent / 'shelter_photos' / f'shelter_{self.shelter_id}.png'))
         if image.isNull():
-            image = QPixmap(str(Path(__file__).with_name('free-icon-paw-672716.png')))
+            image = QPixmap(str(Path(__file__).resolve().parent / 'images' / 'free-icon-paw-672716.png'))
         self.shelterPhoto.setPixmap(image.scaled(120, 100, Qt.AspectRatioMode.KeepAspectRatio,
                                                Qt.TransformationMode.SmoothTransformation))
         summary.addWidget(self.shelterPhoto)

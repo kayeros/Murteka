@@ -19,7 +19,7 @@ class LoginWindow(QWidget):
         uic.loadUi('login.ui', self)
         with open('style.qss', encoding='utf-8') as f:
             self.setStyleSheet(f.read())
-        logo = QPixmap('logo.png')
+        logo = QPixmap('images/logo.png')
         self.label.setPixmap(logo.scaledToHeight(150, Qt.TransformationMode.SmoothTransformation))
         self.registerBtn.clicked.connect(self.open_register)
         self.loginBtn.clicked.connect(self.login)

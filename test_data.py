@@ -4,27 +4,27 @@
 
 USERS = [
     {'id': 1, 'login': 'shelter1', 'password': '123456', 'role': 'shelter',
-     'name': 'Приют «Добрые руки»', 'phone': '+7(912)111-11-11', 'photo': 'shelter_1.png',
+     'name': 'Приют «Добрые руки»', 'phone': '+7(912)111-11-11', 'photo': 'shelter_photos/shelter_1.png',
      'site': 'shelter1.example', 'telegram': 'shelter1', 'vk': 'shelter1',
      'about': 'Помогаем кошкам и собакам найти дом. Ждём гостей и волонтёров!'},
     {'id': 2, 'login': 'shelter2', 'password': '123456', 'role': 'shelter',
-     'name': 'Приют «Верный друг»', 'phone': '+7(912)222-22-22', 'photo': 'shelter_2.png',
+     'name': 'Приют «Верный друг»', 'phone': '+7(912)222-22-22', 'photo': 'shelter_photos/shelter_2.png',
      'site': 'shelter2.example', 'telegram': 'shelter2', 'vk': 'shelter2',
      'about': 'Заботимся о собаках и кошках и подбираем им добрых хозяев.'},
     {'id': 4, 'login': 'shelter3', 'password': '123456', 'role': 'shelter',
-     'name': 'Приют «Мягкая лапка»', 'phone': '+7(912)444-44-44', 'photo': 'shelter_4.png',
+     'name': 'Приют «Мягкая лапка»', 'phone': '+7(912)444-44-44', 'photo': 'shelter_photos/shelter_4.png',
      'site': 'shelter3.example', 'telegram': 'shelter3', 'vk': 'shelter3',
      'about': 'Уютный приют, где каждый хвостик получает уход и внимание.'},
     {'id': 5, 'login': 'shelter4', 'password': '123456', 'role': 'shelter',
-     'name': 'Приют «Пушистое сердце»', 'phone': '+7(912)555-55-55', 'photo': 'shelter_5.png',
+     'name': 'Приют «Пушистое сердце»', 'phone': '+7(912)555-55-55', 'photo': 'shelter_photos/shelter_5.png',
      'site': 'shelter4.example', 'telegram': 'shelter4', 'vk': 'shelter4',
      'about': 'Лечим, кормим и пристраиваем животных в надёжные семьи.'},
     {'id': 6, 'login': 'shelter5', 'password': '123456', 'role': 'shelter',
-     'name': 'Приют «Тёплый дом»', 'phone': '+7(912)666-66-66', 'photo': 'shelter_6.png',
+     'name': 'Приют «Тёплый дом»', 'phone': '+7(912)666-66-66', 'photo': 'shelter_photos/shelter_6.png',
      'site': 'shelter5.example', 'telegram': 'shelter5', 'vk': 'shelter5',
      'about': 'Даём временный дом тем, кто ждёт своего человека.'},
     {'id': 7, 'login': 'shelter6', 'password': '123456', 'role': 'shelter',
-     'name': 'Приют «Лапа помощи»', 'phone': '+7(912)777-77-77', 'photo': 'shelter_7.png',
+     'name': 'Приют «Лапа помощи»', 'phone': '+7(912)777-77-77', 'photo': 'shelter_photos/shelter_7.png',
      'site': 'shelter6.example', 'telegram': 'shelter6', 'vk': 'shelter6',
      'about': 'Спасаем животных в беде. Будем рады помощи и волонтёрам!'},
     {'id': 3, 'login': 'user1', 'password': '123456', 'role': 'user',
@@ -197,7 +197,7 @@ def add_complaint(shelter_id, user_id, reason, text):
                        'user_id': user_id, 'reason': reason, 'text': text})
 
 
-def create_pets_csv(filename='pets_1.csv'):
+def create_pets_csv(filename='data/pets_1.csv'):
     # формирует CSV файл на основе текущего списка PETS
     # Задаем список заголовков (ключи словаря)
     fieldnames = ['id', 'shelter_id', 'name', 'kind', 'breed', 'age', 'sex', 'description', 'status', 'photo']

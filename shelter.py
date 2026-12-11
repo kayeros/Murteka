@@ -41,7 +41,7 @@ class ShelterWindow(QMainWindow):
                 self.setStyleSheet(f.read())
 
         # Загрузка логотипа в меню
-        pixmap_logo = QPixmap('logo.png')
+        pixmap_logo = QPixmap('images/logo.png')
         if not pixmap_logo.isNull() and hasattr(self, 'icon'):
             self.icon.setPixmap(pixmap_logo.scaled(50, 50, Qt.AspectRatioMode.KeepAspectRatio,
                                                    Qt.TransformationMode.SmoothTransformation))
@@ -159,13 +159,13 @@ class ShelterWindow(QMainWindow):
 
     def user_photo_path(self):
         """Своё фото пользователя: user_<id>.png (то же имя, куда его сохраняет change_user_photo)"""
-        return os.path.join(APP_DIR, f"user_{self.user['id']}.png")
+        return os.path.join(APP_DIR, 'user_photos', f"user_{self.user['id']}.png")
 
     def current_avatar_path(self):
-        """Своё фото, а если его нет - общая заглушка profile-placeholder.png"""
+        """Своё фото, а если его нет - общая заглушка images/profile-placeholder.png"""
         if os.path.exists(self.user_photo_path()):
             return self.user_photo_path()
-        return os.path.join(APP_DIR, 'profile-placeholder.png')
+        return os.path.join(APP_DIR, 'images/profile-placeholder.png')
 
     @staticmethod
     def rounded_avatar(path, size=190, radius=16):
@@ -218,8 +218,8 @@ class ShelterWindow(QMainWindow):
         self.verticalLayout_7.setStretchFactor(self.tabWidget, 1)
 
     # ---- сборка карточки ----
-    CONTACT_ICONS = {'phone': 'icon-phone.png', 'email': 'icon-envelope.png', 'telegram': 'telegram_logo.png',
-                     'vk': 'vk_icon.png', 'site': 'wondicon-ui-free-website_111210.png'}
+    CONTACT_ICONS = {'phone': 'images/icon-phone.png', 'email': 'images/icon-envelope.png', 'telegram': 'images/telegram_logo.png',
+                     'vk': 'images/vk_icon.png', 'site': 'images/wondicon-ui-free-website_111210.png'}
 
     def make_contact_card(self, caption, icon=None):
         """Маленькая карточка контакта: иконка и серая подпись сверху, значение ниже"""
@@ -581,6 +581,7 @@ class ShelterWindow(QMainWindow):
         if pixmap.isNull():
             self.show_message("Ошибка: не удалось открыть изображение")
             return
+        os.makedirs(os.path.dirname(self.user_photo_path()), exist_ok=True)
         if not pixmap.save(self.user_photo_path(), 'PNG'):
             self.show_message("Ошибка: не удалось сохранить изображение")
             return
@@ -804,7 +805,7 @@ class ShelterWindow(QMainWindow):
         own = self.shelter_logo_path()
         if os.path.exists(own):
             return self.rounded_avatar(own)
-        logo = QPixmap(os.path.join(APP_DIR, 'logo.png'))
+        logo = QPixmap(os.path.join(APP_DIR, 'images/logo.png'))
         if logo.isNull():
             return logo
         return logo.scaled(190, 190, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
@@ -948,7 +949,7 @@ class ShelterWindow(QMainWindow):
 
     def shelter_logo_path(self):
         """Путь к фото этого приюта (то же имя читает окно «О приютах»)"""
-        return os.path.join(APP_DIR, f"shelter_{self.user['id']}.png")
+        return os.path.join(APP_DIR, 'shelter_photos', f"shelter_{self.user['id']}.png")
 
     def show_message(self, text):
         """Показывает сообщение внизу окна (errorLabel в .ui слишком мал и закрыт таблицей)"""
@@ -967,6 +968,7 @@ class ShelterWindow(QMainWindow):
             self.show_message("Ошибка: не удалось открыть изображение")
             return
         # сохраняем именно как PNG (а не копируем байты jpg под именем .png)
+        os.makedirs(os.path.dirname(self.shelter_logo_path()), exist_ok=True)
         if not pixmap.save(self.shelter_logo_path(), 'PNG'):
             self.show_message("Ошибка: не удалось сохранить изображение")
             return

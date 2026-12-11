@@ -91,9 +91,9 @@ class RegisterWindow(QWidget):
                 role = 'user'
 
             new_id = test_data.next_id(test_data.USERS)
-            # у нового аккаунта своего фото ещё нет -> показывается profile-placeholder.png;
+            # у нового аккаунта своего фото ещё нет -> показывается images/profile-placeholder.png;
             # старый user_<id>.png от прошлых запусков с таким же id удаляем, чтобы он не «достался» новичку
-            old_photo = os.path.join(os.path.dirname(os.path.abspath(__file__)), f'user_{new_id}.png')
+            old_photo = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'user_photos', f'user_{new_id}.png')
             if os.path.exists(old_photo):
                 os.remove(old_photo)
 

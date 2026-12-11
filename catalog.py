@@ -101,7 +101,7 @@ class CatalogWindow(QMainWindow):
         self.user = user
         setup_navigation(self)  # переходы по боковому меню и выход
 
-        pixmap_logo = QPixmap('logo.png')
+        pixmap_logo = QPixmap('images/logo.png')
         self.icon.setPixmap(pixmap_logo)
         self.icon.setPixmap(pixmap_logo.scaled(
             50, 50,
@@ -298,6 +298,9 @@ class CatalogWindow(QMainWindow):
         if row == -1:
             show_warning(self, "Питомец не выбран", 'Выберите питомца в таблице, чтобы продолжить.')
             raise ValueError('выберите питомца в таблице')
+        if len({index.row() for index in self.petsTable.selectedIndexes()}) > 1:
+            show_warning(self, "Выбрано несколько питомцев", 'Выделите одного питомца, чтобы продолжить.')
+            raise ValueError('выделено несколько питомцев, выберите одного')
         return row
 
     def get_selected_pet_id(self):

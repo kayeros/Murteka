@@ -3,6 +3,7 @@
 Подключение: в __init__ окна после загрузки .ui вызвать setup_navigation(self).
 Окну нужен атрибут self.user (задаётся ДО вызова setup_navigation).
 """
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 
 # окна, на которые уже ушли, держим в списке, чтобы Python не удалил их посреди обработки клика
@@ -36,6 +37,19 @@ def _wrap(parent, margins):
     lay.addWidget(inner)
 
 
+def fit_shelter_name(window):
+    """Длинное название приюта («Приют «Пушистое сердце»») в карточке профиля
+    переносится на следующую строку, а не обрезается."""
+    card = getattr(window, 'profileCard', None)
+    label = getattr(window, 'shelterNameLabel', None)
+    if card is None or label is None:
+        return
+    _wrap(card, (0, 0, 0, 0))  # карточка растягивается по ширине меню, а не держит фикс. 231 px
+    card.setMinimumHeight(115)  # место под две строки названия и кнопку «Выйти»
+    card.setMaximumHeight(_QWIDGETSIZE_MAX)
+    label.setWordWrap(True)
+
+
 def unify_layout(window):
     """Приводит раскладку всех окон к одному виду: боковое меню и контент занимают
     одинаковое место, окно ничем не отличается от соседнего при смене раздела."""
@@ -48,6 +62,7 @@ def unify_layout(window):
         sidebar.setMinimumHeight(220)
         sidebar.setMaximumHeight(_QWIDGETSIZE_MAX)
         _wrap(sidebar, (10, 11, 9, 8))
+    fit_shelter_name(window)
     content = getattr(window, 'contentWidget_2', None)
     _wrap(content, (0, 10, 9, 9))
 
@@ -123,6 +138,13 @@ def setup_navigation(window):
         btn = getattr(window, name, None)
         if btn is not None:
             btn.clicked.connect(lambda checked=False, n=name: go(window, n))
+    # рука над пунктами меню ставится явно: «на лету» (при показе окна) она
+    # срабатывала не везде, например над «Кабинетом приюта»
+    for name in ('btnCatalog', 'btnShelters', 'btnMyPets', 'btnMyApplications',
+                 'btnRequests', 'btnStats', 'logoutBtn'):
+        btn = getattr(window, name, None)
+        if btn is not None:
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
     logout_btn = getattr(window, 'logoutBtn', None)
     if logout_btn is not None:
         logout_btn.clicked.connect(lambda checked=False: logout(window))

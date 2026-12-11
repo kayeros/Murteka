@@ -2,7 +2,8 @@ import sys
 import os
 import csv
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel, QFileDialog
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel, QFileDialog,
+                             QVBoxLayout)
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
@@ -17,6 +18,17 @@ class MyPetsWindow(QMainWindow):
     def __init__(self, user):
         super().__init__()
         uic.loadUi('my_pets_2.ui', self)
+
+        # Содержимое растягивается вместе с окном (как в каталоге): раньше всё стояло на
+        # жёстких размерах из .ui, и на весь экран интерфейс оставался маленьким в углу
+        self.centralwidget.setMinimumSize(1000, 0)
+        self.contentWidget.setMinimumSize(890, 0)
+        content = QVBoxLayout(self.contentWidget)
+        content.setContentsMargins(0, 10, 0, 8)
+        content.addWidget(self.gridLayout_3.parentWidget())
+        outer = QVBoxLayout(self.centralwidget)
+        outer.setContentsMargins(2, 6, 9, 2)
+        outer.addWidget(self.horizontalLayout_2.parentWidget())
 
         if os.path.exists('style.qss'):
             with open('style.qss', encoding='utf-8') as style_file:
@@ -34,12 +46,14 @@ class MyPetsWindow(QMainWindow):
         self.searchEdit.textChanged.connect(self.load_pets)
         self.freeCheck.stateChanged.connect(self.load_pets)
         self.openBtn.clicked.connect(self.open_card)
+        self.addBtn.clicked.connect(self.open_new_card)
+        self.addBtn.setVisible(self.user['role'] == 'shelter')
         self.petsTable.cellDoubleClicked.connect(lambda *_: self.open_card())  # двойной клик открывает карточку
         self.catRadio.toggled.connect(self.load_pets)
         self.dogRadio.toggled.connect(self.load_pets)
         self.allRadio.toggled.connect(self.load_pets)
 
-        pixmap_logo = QPixmap('logo.png')
+        pixmap_logo = QPixmap('images/logo.png')
         self.icon.setPixmap(pixmap_logo)
         self.icon.setPixmap(pixmap_logo.scaled(
             50, 50,
@@ -118,6 +132,8 @@ class MyPetsWindow(QMainWindow):
         row = self.petsTable.currentRow()
         if row == -1:
             raise ValueError('выберите карточку питомца в таблице')
+        if len({index.row() for index in self.petsTable.selectedIndexes()}) > 1:
+            raise ValueError('выделено несколько питомцев, выберите одного')
         return row
 
     def open_card(self):
@@ -131,6 +147,10 @@ class MyPetsWindow(QMainWindow):
                       fit_content=True, on_closed=self.load_pets)
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))
+
+    def open_new_card(self):
+        show_form(self, PetCardWindow(self.user, None), 'НОВЫЙ ПИТОМЕЦ', max_size=(600, 720),
+                  fit_content=True, on_closed=self.load_pets)
 
     def load_pets(self):
         # поиск без специальных символов (допустим дефис)
@@ -235,6 +255,8 @@ class MyPetsWindow(QMainWindow):
                     p_id = self.petsTable.item(i, 0).data(Qt.ItemDataRole.UserRole)
                     p_name = self.petsTable.item(i, 1).text()
 
+                    pet = test_data.find_by_id(test_data.PETS, p_id)
+
                     # разбиваем "вид, порода" на две части
                     kb = self.petsTable.item(i, 2).text().split(', ')
                     k = kb[0] if len(kb) > 0 else ""
@@ -248,7 +270,7 @@ class MyPetsWindow(QMainWindow):
                         'age': self.petsTable.item(i, 3).text().replace(' г.', ''),
                         'description': self.petsTable.item(i, 4).text(),
                         'status': self.petsTable.item(i, 5).text(),
-                        'photo': f"pet_photos/{p_name.lower()}.png"
+                        'photo': pet.get('photo', '') if pet else ''
                     })
             self.statusbar.showMessage('Файл сохранен.')
         except Exception as err:

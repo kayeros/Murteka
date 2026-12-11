@@ -147,9 +147,16 @@ class PetCardWindow(QWidget):
             # Если зашел приют:
             self.adoptBtn.hide()
             self.rentBtn.hide()
-            if self.pet_id is None:
+            if not self.is_owner():
+                # чужой питомец: только просмотр
+                self.editBtn.hide()
+                self.saveBtn.hide()
+                self.deleteBtn.hide()
+                self.set_read_only(True)
+            elif self.pet_id is None:
                 # новый питомец: сразу режим редактирования
                 self.editBtn.hide()
+                self.deleteBtn.hide()  # удалять ещё нечего
                 self.saveBtn.show()
                 self.set_read_only(False)
             else:
@@ -163,8 +170,17 @@ class PetCardWindow(QWidget):
         # Enter фиксирует поле, второй Enter переходит к следующему
         self.enter_flow = EnterFlow([self.nameEdit, self.breedEdit, self.ageEdit, self.descriptionEdit])
 
+    def is_owner(self):
+        """Менять карточку может только приют, которому принадлежит питомец (или создающий нового)."""
+        if self.user['role'] != 'shelter':
+            return False
+        if self.pet_id is None:
+            return True
+        pet = test_data.find_by_id(test_data.PETS, self.pet_id)
+        return pet is not None and pet['shelter_id'] == self.user['id']
+
     def can_edit(self):
-        return self.is_edit_mode and self.user['role'] == 'shelter'
+        return self.is_edit_mode and self.is_owner()
 
     def shortcut_save(self):
         if self.can_edit():
@@ -231,7 +247,7 @@ class PetCardWindow(QWidget):
 
     def on_photo_clicked(self, event):
         """Клик по фото (только для приюта в режиме редактирования)"""
-        if self.is_edit_mode and self.user['role'] == 'shelter':
+        if self.can_edit():
             self.change_photo()
         super().mousePressEvent(event)
 
@@ -273,6 +289,8 @@ class PetCardWindow(QWidget):
         self.update_photo_cursor()
 
     def enable_edit_mode(self):
+        if not self.is_owner():
+            return
         self.is_edit_mode = True
         self.set_read_only(False)
         self.editBtn.hide()
@@ -326,8 +344,8 @@ class PetCardWindow(QWidget):
         self._pending_photo = file_name
         self.photoLabel.setPixmap(make_rounded_pixmap(pixmap, PHOTO_W, PHOTO_H, radius=18))
 
-    def apply_pending_photo(self, name):
-        """Сохраняет выбранное фото как pet_photos/<кличка>.png и запоминает путь в данных питомца"""
+    def apply_pending_photo(self):
+        """Сохраняет выбранное фото как pet_photos/pet_<id>.png и запоминает путь в данных питомца"""
         if not self._pending_photo:
             return
         pixmap = QPixmap(self._pending_photo)
@@ -335,13 +353,16 @@ class PetCardWindow(QWidget):
         if pixmap.isNull():
             return
         os.makedirs('pet_photos', exist_ok=True)
-        dest = os.path.join('pet_photos', name.lower() + '.png')
+        dest = f'pet_photos/pet_{self.pet_id}.png'
         if pixmap.save(dest, 'PNG'):
             pet = test_data.find_by_id(test_data.PETS, self.pet_id)
             if pet is not None:
                 pet['photo'] = dest
 
     def save(self):
+        if not self.is_owner():
+            self.show_message('Редактировать можно только своих питомцев')
+            return
         try:
             name = self.nameEdit.text().strip()
             if not name:
@@ -388,7 +409,7 @@ class PetCardWindow(QWidget):
                 pet['sex'] = sex
                 pet['description'] = description
 
-            self.apply_pending_photo(name)
+            self.apply_pending_photo()
             self.show_message("Сохранено ✓", ok=True)
 
             # Возвращаемся в режим чтения

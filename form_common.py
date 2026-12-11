@@ -122,7 +122,7 @@ QWidget#requestForm QPushButton#sendBtn:pressed { background-color: #24527F; }
 QWidget#requestForm QPushButton#sendBtn:disabled { background-color: #B0BEC5; }
 QWidget#requestForm QPushButton#sendBtn[done="true"] { background-color: #1F7A6F; }
 QWidget#requestForm QPushButton#sendBtn[done="true"]:hover { background-color: #25907F; }
-""" % {'chevron': _url('icon-chevron-down.png'), 'check': _url('icon-check-white.png')}
+""" % {'chevron': _url('images/icon-chevron-down.png'), 'check': _url('images/icon-check-white.png')}
 
 
 def apply_request_style(form):

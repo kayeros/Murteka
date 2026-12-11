@@ -1,5 +1,10 @@
+import os
 import sys
 from PyQt6.QtWidgets import QApplication
+
+# все относительные пути (формы .ui, стили, картинки) считаются от папки программы,
+# поэтому запускать можно откуда угодно
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
 from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import QTimer
 from login import LoginWindow
@@ -18,7 +23,7 @@ if __name__ == '__main__':
     autosave.start(2000)
     app.aboutToQuit.connect(db.save)
     load_fonts()  # шрифт Nunito для всех окон
-    app.setWindowIcon(QIcon('logo.png'))
+    app.setWindowIcon(QIcon('images/logo.png'))
     ex = LoginWindow()
     ex.show()
     sys.exit(app.exec())

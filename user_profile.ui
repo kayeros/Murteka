@@ -139,7 +139,7 @@
              </property>
              <property name="icon">
               <iconset>
-               <normaloff>icon-home.png</normaloff>icon-home.png</iconset>
+               <normaloff>images/icon-home.png</normaloff>images/icon-home.png</iconset>
              </property>
             </widget>
            </item>
@@ -150,7 +150,7 @@
              </property>
              <property name="icon">
               <iconset>
-               <normaloff>free-icon-paw-672716.png</normaloff>free-icon-paw-672716.png</iconset>
+               <normaloff>images/free-icon-paw-672716.png</normaloff>images/free-icon-paw-672716.png</iconset>
              </property>
             </widget>
            </item>
@@ -161,7 +161,7 @@
              </property>
              <property name="icon">
               <iconset>
-               <normaloff>icon-hand-holding-heart.png</normaloff>icon-hand-holding-heart.png</iconset>
+               <normaloff>images/icon-hand-holding-heart.png</normaloff>images/icon-hand-holding-heart.png</iconset>
              </property>
             </widget>
            </item>
@@ -172,7 +172,7 @@
              </property>
              <property name="icon">
               <iconset>
-               <normaloff>free-icon-paw-672716.png</normaloff>free-icon-paw-672716.png</iconset>
+               <normaloff>images/free-icon-paw-672716.png</normaloff>images/free-icon-paw-672716.png</iconset>
              </property>
             </widget>
            </item>
@@ -183,7 +183,7 @@
              </property>
              <property name="icon">
               <iconset>
-               <normaloff>icon-signal.png</normaloff>icon-signal.png</iconset>
+               <normaloff>images/icon-signal.png</normaloff>images/icon-signal.png</iconset>
              </property>
             </widget>
            </item>
@@ -240,7 +240,7 @@
                </property>
                <property name="icon">
                 <iconset>
-                 <normaloff>icon-exit.png</normaloff>icon-exit.png</iconset>
+                 <normaloff>images/icon-exit.png</normaloff>images/icon-exit.png</iconset>
                </property>
               </widget>
              </item>

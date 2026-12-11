@@ -1,4 +1,4 @@
-"""Хранение данных Муртеки в SQLite (файл murteka.db рядом с программой).
+"""Хранение данных Муртеки в SQLite (файл data/murteka.db).
 
 Как это работает
 ----------------
@@ -14,6 +14,7 @@
 Содержимое базы можно посмотреть в PyCharm (Database) или в программе DB Browser for SQLite.
 """
 import json
+import shutil
 import sqlite3
 import sys
 from contextlib import closing
@@ -21,7 +22,9 @@ from pathlib import Path
 
 import test_data
 
-DB_PATH = Path(__file__).resolve().with_name('murteka.db')
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / 'data' / 'murteka.db'
+OLD_DB_PATH = BASE_DIR / 'murteka.db'  # так база лежала раньше (в корне проекта)
 
 # имя таблицы -> (имя списка в test_data, столбцы кроме id)
 TABLES = {
@@ -45,6 +48,7 @@ def _list(name):
 
 
 def _connect():
+    DB_PATH.parent.mkdir(exist_ok=True)
     return sqlite3.connect(DB_PATH)
 
 
@@ -90,9 +94,25 @@ def _load(conn):
         _list(table)[:] = rows
 
 
+def _move_old_db():
+    """Старая база из корня проекта переезжает в data/, чтобы сохранённые данные не потерялись"""
+    if OLD_DB_PATH.exists() and not DB_PATH.exists():
+        DB_PATH.parent.mkdir(exist_ok=True)
+        shutil.move(str(OLD_DB_PATH), str(DB_PATH))
+
+
+def _upgrade_photo_paths():
+    """В старых базах фото приютов записаны как shelter_1.png, теперь они лежат в shelter_photos/"""
+    for user in test_data.USERS:
+        photo = user.get('photo')
+        if photo and '/' not in photo and photo.startswith('shelter_'):
+            user['photo'] = 'shelter_photos/' + photo
+
+
 def init():
     """Вызывать один раз при запуске, до создания окон."""
     global _last_saved
+    _move_old_db()
     first_run = not DB_PATH.exists()
     try:
         with closing(_connect()) as conn:
@@ -104,6 +124,7 @@ def init():
             else:
                 _load(conn)
                 _last_saved = _snapshot()
+                _upgrade_photo_paths()  # изменение сохранится автосохранением
     except sqlite3.Error as error:
         # База недоступна: программа продолжает работать на данных из памяти, как раньше
         print(f'[db] не удалось открыть базу, работаем без сохранения: {error}')

@@ -74,7 +74,7 @@ class SheltersWindow(QMainWindow):
 
         self.user = user
         self.setWindowTitle("Муртека: Приюты")
-        pixmap_logo = QPixmap('logo.png')
+        pixmap_logo = QPixmap('images/logo.png')
         self.icon.setPixmap(pixmap_logo)
         self.icon.setPixmap(pixmap_logo.scaled(
             50, 50,
@@ -218,7 +218,7 @@ class SheltersWindow(QMainWindow):
                 self.ratingLabel.setText("Рейтинг: нет отзывов")
 
             # 3. Загружаем логотип
-            logo_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"shelter_{shelter['id']}.png")
+            logo_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shelter_photos', f"shelter_{shelter['id']}.png")
             if os.path.exists(logo_file):
                 pixmap = QPixmap(logo_file)
                 self.shelterLogo.setPixmap(square_logo(pixmap))
@@ -229,9 +229,9 @@ class SheltersWindow(QMainWindow):
         """Подписывает кнопки контактов адресами выбранного приюта"""
         folder = os.path.dirname(os.path.abspath(__file__))
         contacts = (
-            (self.vkBtn, 'ВКонтакте', 'vk', 'vk_icon.png', 'vk.com/', 'https://vk.com/'),
-            (self.tgBtn, 'Telegram', 'telegram', 'telegram_logo.png', '@', 'https://t.me/'),
-            (self.siteBtn, 'Сайт', 'site', 'wondicon-ui-free-website_111210.png', '', 'https://'),
+            (self.vkBtn, 'ВКонтакте', 'vk', 'images/vk_icon.png', 'vk.com/', 'https://vk.com/'),
+            (self.tgBtn, 'Telegram', 'telegram', 'images/telegram_logo.png', '@', 'https://t.me/'),
+            (self.siteBtn, 'Сайт', 'site', 'images/wondicon-ui-free-website_111210.png', '', 'https://'),
         )
         for button, title, key, icon, shown, prefix in contacts:
             value = shelter.get(key, '').strip().lstrip('@')
