@@ -178,6 +178,7 @@ def fill_pet_header(form, pet):
 
     pet - словарь питомца или None (тогда показывается заглушка)."""
     form.photoLabel.setFixedSize(PHOTO_SIZE, PHOTO_SIZE)
+    form.photoLabel.setCursor(Qt.CursorShape.PointingHandCursor)
     if pet is None:
         form.petLabel.setText('Питомец не найден')
         form.metaLabel.setText('')

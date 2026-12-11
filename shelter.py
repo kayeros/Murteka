@@ -11,6 +11,7 @@ from PyQt6.QtCore import Qt
 import test_data
 from navigation import setup_navigation
 from validators import check_no_special, check_not_empty, check_phone
+from ux import add_host_shortcut, clickable
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -99,6 +100,22 @@ class ShelterWindow(QMainWindow):
                 self.deleteBtn.clicked.connect(self.withdraw_selected_request)
             if hasattr(self, 'requestsTable'):
                 self.requestsTable.cellDoubleClicked.connect(lambda *_: self.open_request_card())
+
+        # --- ФОТО И ГОРЯЧИЕ КЛАВИШИ ---
+        # фото приюта / профиля: рука при наведении, клик открывает выбор фото
+        if self.user['role'] == 'shelter':
+            clickable(self.pic, self.change_logo, 'Нажмите, чтобы сменить фото')
+        else:
+            clickable(self.pic, self.change_user_photo, 'Нажмите, чтобы сменить фото')
+        add_host_shortcut(self, 'F5', self.load_all)  # обновить таблицы
+        add_host_shortcut(self, 'Ctrl+R', self.toggle_requests_tab)  # новые <-> рассмотренные
+
+    def toggle_requests_tab(self):
+        """Ctrl+R: переключает вкладки «Новые заявки» и «Рассмотренные»"""
+        tabs = getattr(self, 'tabWidget', None)
+        if tabs is None or not tabs.isVisible() or tabs.count() < 2:
+            return
+        tabs.setCurrentIndex(1 if tabs.currentIndex() == 0 else 0)
 
     def set_active_menu(self, name):
         """Подсвечивает в меню нужный пункт (кабинет и заявки - это одно окно)."""

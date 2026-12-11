@@ -144,6 +144,7 @@ class ReviewOverlay(PanelOverlay):
         self.shelter_id = shelter_id
         self.rating = 0  # выбранная оценка в форме (0 - ещё не выбрана)
         self.starButtons = []
+        self.bigStarButtons = []  # крупные звёзды в заглушке «Пока нет отзывов»
         self.can_write = isinstance(user, dict) and user.get('role') == 'user'  # приют свои отзывы только читает
         self.editing = False  # правим свой отзыв
         self.editing_id = None
@@ -160,10 +161,12 @@ class ReviewOverlay(PanelOverlay):
 
     def eventFilter(self, obj, event):
         kind = event.type()
-        if obj in self.starButtons:
+        buttons = (self.starButtons if obj in self.starButtons
+                   else self.bigStarButtons if obj in self.bigStarButtons else None)
+        if buttons is not None:
             # звёзды подсвечиваются под курсором, как при выборе оценки
             if kind == QEvent.Type.Enter:
-                self.show_stars(self.starButtons.index(obj) + 1)
+                self.show_stars(buttons.index(obj) + 1)
             elif kind == QEvent.Type.Leave:
                 self.show_stars(self.rating)
             return False
@@ -238,9 +241,31 @@ class ReviewOverlay(PanelOverlay):
         empty = QVBoxLayout(self.emptyBox)
         empty.setContentsMargins(16, 18, 16, 18)
         empty.setSpacing(6)
-        emptyStars = QLabel(stars(0))
-        emptyStars.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        emptyStars.setStyleSheet('color:#F0745D;font-size:30px;')
+        if self.can_write:
+            # крупные звёзды можно сразу выбирать: наводишь - подсвечиваются, нажимаешь - оценка поставлена
+            emptyStars = QWidget()
+            emptyStars.setStyleSheet('background: transparent;')
+            star_big = QHBoxLayout(emptyStars)
+            star_big.setContentsMargins(0, 0, 0, 0)
+            star_big.setSpacing(2)
+            star_big.addStretch(1)
+            for n in range(1, 6):
+                button = QPushButton('☆')
+                button.setFixedSize(48, 48)
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.setStyleSheet(STAR_BTN.replace('28px', '36px'))
+                button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                button.setToolTip(f'Оценка: {n}')
+                button.installEventFilter(self)
+                button.clicked.connect(lambda _checked=False, value=n: self.set_rating(value))
+                star_big.addWidget(button)
+                self.bigStarButtons.append(button)
+            star_big.addStretch(1)
+        else:
+            # приют отзывы только читает: звёзды остаются картинкой
+            emptyStars = QLabel(stars(0))
+            emptyStars.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            emptyStars.setStyleSheet('color:#F0745D;font-size:30px;')
         self.emptyTitle = QLabel('Пока нет отзывов')
         self.emptyTitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.emptyTitle.setStyleSheet('color:#2E659C;font-size:18px;font-weight:800;')
@@ -310,7 +335,8 @@ class ReviewOverlay(PanelOverlay):
         form.addWidget(self.textEdit)
         photo_row = QHBoxLayout()
         self.photoPreview = QLabel('Фото необязательно')
-        self.photoPreview.setFixedSize(110, 64)
+        self.photoPreview.setFixedSize(130, 64)
+        self.photoPreview.setWordWrap(True)  # длинная подпись переносится, а не обрезается
         self.photoPreview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.photoButton = QPushButton('Добавить фото')
         self.photoButton.setStyleSheet(CANCEL_BTN)
@@ -385,7 +411,7 @@ class ReviewOverlay(PanelOverlay):
         if self.photo_data:
             pixmap = QPixmap()
             if pixmap.loadFromData(self.photo_data):
-                self.photoPreview.setPixmap(pixmap.scaled(110, 64, Qt.AspectRatioMode.KeepAspectRatio,
+                self.photoPreview.setPixmap(pixmap.scaled(130, 64, Qt.AspectRatioMode.KeepAspectRatio,
                                                           Qt.TransformationMode.SmoothTransformation))
                 return
         self.photoPreview.setText('Фото необязательно')
@@ -583,8 +609,9 @@ class ReviewOverlay(PanelOverlay):
         self.errorLabel.setText('')
 
     def show_stars(self, value):
-        for n, button in enumerate(self.starButtons, start=1):
-            button.setText('★' if n <= value else '☆')
+        for buttons in (self.starButtons, self.bigStarButtons):
+            for n, button in enumerate(buttons, start=1):
+                button.setText('★' if n <= value else '☆')
 
     def set_rating(self, value):
         if type(value) is not int or value not in range(6):

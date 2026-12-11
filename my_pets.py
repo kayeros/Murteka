@@ -10,6 +10,7 @@ from navigation import setup_navigation
 from validators import check_no_special
 from pet_card import PetCardWindow
 from overlay import show_form
+from ux import add_host_shortcut, focus_search, hand, DoubleEnter
 
 
 class MyPetsWindow(QMainWindow):
@@ -57,6 +58,15 @@ class MyPetsWindow(QMainWindow):
         setup_navigation(self)  # переходы по боковому меню и выход
 
         self.load_pets()
+
+        # горячие клавиши
+        add_host_shortcut(self, 'F5', self.load_pets)  # обновить таблицу
+        add_host_shortcut(self, 'Ctrl+F', lambda: focus_search(self.searchEdit))
+        add_host_shortcut(self, 'Ctrl+S', self.save_to_csv)  # сохранить в CSV
+        # Enter два раза подряд на выбранном питомце открывает карточку
+        self.double_enter = DoubleEnter(
+            self.petsTable, self.open_card, context=Qt.ShortcutContext.WidgetShortcut,
+            on_first=lambda: self.statusbar.showMessage('Нажмите Enter ещё раз, чтобы открыть карточку', 2500))
 
     def make_rounded_pixmap(self, pixmap, w, h, radius=12):
         # обрезаем картинку под размер и скругляем углы
@@ -153,6 +163,7 @@ class MyPetsWindow(QMainWindow):
             label = QLabel()
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             label.setStyleSheet("background: transparent;")
+            hand(label)  # над фото курсор-рука
 
             img_name = animal.get('photo', f"{animal['name'].lower()}.png")
             if os.path.exists(img_name):
@@ -261,6 +272,7 @@ class MyPetsWindow(QMainWindow):
                     lbl = QLabel()
                     lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
                     lbl.setStyleSheet("background: transparent;")
+                    hand(lbl)
 
                     # фото ищем по имени из csv
                     p_photo = row_data.get('photo', '')

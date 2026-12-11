@@ -6,6 +6,8 @@ from PyQt6.QtWidgets import QApplication, QWidget
 
 import test_data
 from validators import check_no_special
+from ux import EnterFlow
+from PyQt6.QtCore import Qt
 
 class RegisterWindow(QWidget):
 
@@ -17,6 +19,37 @@ class RegisterWindow(QWidget):
         self.login_window = login_window
         self.registerBtn.clicked.connect(self.register)
         self.backBtn.clicked.connect(self.back)
+        # Enter фиксирует поле, второй Enter переходит дальше (на последнем - регистрирует)
+        self.enter_flow = EnterFlow([self.loginEdit, self.nameEdit, self.phoneEdit,
+                                     self.passwordEdit, self.password2Edit], on_last=self.register)
+
+    def has_input(self):
+        phone_digits = ''.join(c for c in self.phoneEdit.text()[2:] if c.isdigit())
+        return any((self.loginEdit.text(), self.nameEdit.text(), phone_digits, self.passwordEdit.text(),
+                    self.password2Edit.text(), self.errorLabel.text()))
+
+    def clear_fields(self):
+        """Esc: очищает все поля и сообщение"""
+        for edit in (self.loginEdit, self.nameEdit, self.phoneEdit, self.passwordEdit, self.password2Edit):
+            edit.clear()
+        self.userRadio.setChecked(True)
+        self.errorLabel.clear()
+        self.enter_flow.reset()
+        self.loginEdit.setFocus()
+
+    def on_escape(self):
+        """Вызывается панелью (overlay): True - Esc обработан (поля очищены).
+        Если поля уже пустые, возвращаем False и панель закрывается."""
+        if not self.has_input():
+            return False
+        self.clear_fields()
+        return True
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.clear_fields()
+        else:
+            super().keyPressEvent(event)
 
     def back(self):
         self.login_window.show()

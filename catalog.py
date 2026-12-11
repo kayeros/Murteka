@@ -9,6 +9,7 @@ from navigation import setup_navigation
 from validators import check_no_special
 from dialogs import show_warning
 from overlay import show_form
+from ux import add_shortcut, add_host_shortcut, focus_search, hand
 from navigation import swap_window
 
 from pet_card import PetCardWindow
@@ -142,6 +143,12 @@ class CatalogWindow(QMainWindow):
         # 5. Первичная загрузка
         self.load_pets()
 
+        # 6. Горячие клавиши
+        # Enter на выбранном питомце открывает карточку (работает, пока фокус в таблице)
+        add_shortcut(self.petsTable, ['Return', 'Enter'], self.open_card, Qt.ShortcutContext.WidgetShortcut)
+        add_host_shortcut(self, 'F5', self.load_pets)  # обновить список
+        add_host_shortcut(self, 'Ctrl+F', lambda: focus_search(self.searchEdit))
+
     def switch_tab(self, active_btn):
         # Снимаем выделение со всех кнопок
         self.btnCatalog.setChecked(False)
@@ -203,6 +210,7 @@ class CatalogWindow(QMainWindow):
                 rounded_pixmap = make_placeholder_pixmap(PHOTO_W, PHOTO_H, RADIUS)
 
             img_label.setPixmap(rounded_pixmap)
+            hand(img_label)  # над фото курсор-рука
             self.petsTable.setCellWidget(row, 0, img_label)
 
             photo_item = QTableWidgetItem()
@@ -270,6 +278,7 @@ class CatalogWindow(QMainWindow):
             if logo:
                 picture = QLabel()
                 picture.setPixmap(logo)
+                hand(picture)
                 picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 box.addWidget(picture)
             name = QLabel(shelter['name'].removeprefix('Приют '))

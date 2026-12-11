@@ -9,6 +9,7 @@ import test_data
 from validators import check_no_special
 from overlay import show_form
 from adoption import AdoptionWindow
+from ux import hand, add_shortcut, EnterFlow
 from rental import RentalWindow
 
 PHOTO_W, PHOTO_H = 200, 250  # должны совпадать с размером photoLabel в pet_card2.ui
@@ -78,6 +79,7 @@ def put_shelter_logo(layout, label, shelter):
 
     picture = QLabel()
     picture.setPixmap(logo)
+    hand(picture)
     tile = QFrame()
     tile.setObjectName('shelterTile')
     row = QHBoxLayout(tile)
@@ -109,6 +111,7 @@ class PetCardWindow(QWidget):
         self.user = user
         self.pet_id = pet_id
         self.is_edit_mode = False
+        self._pending_photo = None  # новое фото: сохраняется в файл только по «Сохранить»
         self.errorLabel.hide()  # покажется, когда появится сообщение
         self.descriptionEdit.setMaximumHeight(120)  # поле описания не раздувает окно
 
@@ -153,6 +156,55 @@ class PetCardWindow(QWidget):
                 self.editBtn.show()
                 self.saveBtn.hide()  # <-- ИСПРАВЛЕНО: Сохранить скрыто до нажатия Редактировать
                 self.set_read_only(True)
+
+        # --- ГОРЯЧИЕ КЛАВИШИ ---
+        add_shortcut(self, 'Ctrl+S', self.shortcut_save, Qt.ShortcutContext.WindowShortcut)  # сохранить
+        add_shortcut(self, 'Ctrl+0, Ctrl+O', self.shortcut_photo, Qt.ShortcutContext.WindowShortcut)  # выбрать фото
+        # Enter фиксирует поле, второй Enter переходит к следующему
+        self.enter_flow = EnterFlow([self.nameEdit, self.breedEdit, self.ageEdit, self.descriptionEdit])
+
+    def can_edit(self):
+        return self.is_edit_mode and self.user['role'] == 'shelter'
+
+    def shortcut_save(self):
+        if self.can_edit():
+            self.save()
+
+    def shortcut_photo(self):
+        if self.can_edit():
+            self.change_photo()
+
+    def cancel_edit(self):
+        """Отмена редактирования: возвращаем сохранённые данные"""
+        self.is_edit_mode = False
+        self._pending_photo = None
+        self.load_pet()
+        self.set_read_only(True)
+        self.saveBtn.hide()
+        self.editBtn.show()
+        self.show_message('')
+
+    def on_escape(self):
+        """Esc (его передаёт панель): отменяет редактирование. Для нового питомца
+        отменять нечего, возвращаем False и панель просто закрывается."""
+        if self.can_edit() and self.pet_id is not None:
+            self.cancel_edit()
+            return True
+        return False
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape and self.on_escape():
+            return
+        super().keyPressEvent(event)
+
+    def update_photo_cursor(self):
+        """Рука над фото показывается только когда фото можно менять"""
+        if self.can_edit():
+            hand(self.photoLabel)
+            self.photoLabel.setToolTip('Нажмите, чтобы сменить фото (Ctrl+0)')
+        else:
+            self.photoLabel.unsetCursor()
+            self.photoLabel.setToolTip('')
 
     def open_adoption(self):
         """Форма заявки на усыновление поверх главного окна (карточка при этом закрывается)"""
@@ -218,6 +270,7 @@ class PetCardWindow(QWidget):
             widget.setVisible(not edit)
         for widget in (self.breedEdit, self.ageEdit, self.kindRow, self.sexRow, self.descriptionEdit):
             widget.setVisible(edit)
+        self.update_photo_cursor()
 
     def enable_edit_mode(self):
         self.is_edit_mode = True
@@ -263,14 +316,30 @@ class PetCardWindow(QWidget):
 
     def change_photo(self):
         file_name, _ = QFileDialog.getOpenFileName(self, "Выберите фото питомца", "", "Images (*.png *.jpg *.jpeg)")
-        if file_name:
-            os.makedirs('pet_photos', exist_ok=True)
-            new_photo_name = os.path.join('pet_photos', self.nameEdit.text().strip().lower() + '.png')
-            try:
-                shutil.copy(file_name, new_photo_name)
-                self.load_photo({'name': self.nameEdit.text().strip(), 'photo': new_photo_name})
-            except Exception as e:
-                self.show_message(f"Ошибка при загрузке фото: {e}")
+        if not file_name:
+            return
+        pixmap = QPixmap(file_name)
+        if pixmap.isNull():
+            self.show_message("Ошибка при загрузке фото: не удалось открыть изображение")
+            return
+        # пока только показываем: в файл фото попадёт по «Сохранить» (Esc вернёт прежнее)
+        self._pending_photo = file_name
+        self.photoLabel.setPixmap(make_rounded_pixmap(pixmap, PHOTO_W, PHOTO_H, radius=18))
+
+    def apply_pending_photo(self, name):
+        """Сохраняет выбранное фото как pet_photos/<кличка>.png и запоминает путь в данных питомца"""
+        if not self._pending_photo:
+            return
+        pixmap = QPixmap(self._pending_photo)
+        self._pending_photo = None
+        if pixmap.isNull():
+            return
+        os.makedirs('pet_photos', exist_ok=True)
+        dest = os.path.join('pet_photos', name.lower() + '.png')
+        if pixmap.save(dest, 'PNG'):
+            pet = test_data.find_by_id(test_data.PETS, self.pet_id)
+            if pet is not None:
+                pet['photo'] = dest
 
     def save(self):
         try:
@@ -319,6 +388,7 @@ class PetCardWindow(QWidget):
                 pet['sex'] = sex
                 pet['description'] = description
 
+            self.apply_pending_photo(name)
             self.show_message("Сохранено ✓", ok=True)
 
             # Возвращаемся в режим чтения

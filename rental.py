@@ -5,6 +5,9 @@ from PyQt6.QtWidgets import QApplication, QWidget, QSizePolicy
 from PyQt6.QtCore import QDate
 from PyQt6 import uic
 import test_data
+from PyQt6.QtCore import Qt
+from ux import add_shortcut, DoubleEnter
+WINDOW = Qt.ShortcutContext.WindowShortcut
 from form_common import apply_request_style, fill_pet_header, show_status, set_flag, mark_sent, days_text
 
 MAX_DAYS = 30  # максимальный срок опеки
@@ -47,6 +50,33 @@ class RentalWindow(QWidget):
         self.agreeBox.mousePressEvent = lambda event: self.agreeCheckBox.toggle()
         self.sendBtn.clicked.connect(self.send)
         self.update_days()
+
+        # Alt+1 / Alt+2 / Alt+3: срок 7 / 14 / 30 дней
+        for days, key in ((7, 'Alt+1'), (14, 'Alt+2'), (30, 'Alt+3')):
+            add_shortcut(self, key, lambda d=days: self.quick_term(d), WINDOW)
+        # Enter два раза подряд отправляет заявку (после отправки - закрывает форму)
+        self.double_enter = DoubleEnter(self, self.sendBtn.click, on_first=self.enter_hint,
+                                        on_cancel=self.enter_hint_clear, context=WINDOW)
+
+    ENTER_HINT = 'Нажмите Enter ещё раз, чтобы отправить заявку'
+
+    def quick_term(self, days):
+        if self.chip7.isEnabled():  # после отправки кнопки выключены
+            self.set_term(days)
+
+    def enter_hint(self):
+        if self.sendBtn.isEnabled() and self.sendBtn.property('done') != 'true':
+            show_status(self.errorLabel, self.ENTER_HINT, ok=True)
+
+    def enter_hint_clear(self):
+        if self.errorLabel.text() == self.ENTER_HINT:
+            show_status(self.errorLabel, '')
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.close()  # внутри панели Esc закрывает её сам, это для отдельного окна
+        else:
+            super().keyPressEvent(event)
 
     def set_term(self, days):
         self.dateToEdit.setDate(self.dateFromEdit.date().addDays(days))

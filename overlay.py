@@ -2,6 +2,7 @@
 from pathlib import Path
 from PyQt6.QtCore import Qt, QEvent, QTimer, pyqtSignal
 from PyQt6.QtGui import QShortcut, QKeySequence
+from ux import set_host_shortcuts_enabled
 from PyQt6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout,
                             QLabel, QPushButton, QScrollArea, QSizePolicy)
 
@@ -32,7 +33,7 @@ class PanelOverlay(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.escape = QShortcut(QKeySequence('Esc'), self)
         self.escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        self.escape.activated.connect(self.close_panel)
+        self.escape.activated.connect(self.escape_pressed)
         host.installEventFilter(self)
         self.setGeometry(host.rect())
 
@@ -77,6 +78,14 @@ class PanelOverlay(QWidget):
             self.close_panel()
         return super().eventFilter(obj, event)
 
+    def escape_pressed(self):
+        # форма может сама обработать Esc (очистить поля, отменить редактирование);
+        # если она вернула False - панель закрывается как раньше
+        handler = getattr(self.form, 'on_escape', None)
+        if handler is not None and handler():
+            return
+        self.close_panel()
+
     def close_panel(self):
         self.close()
 
@@ -86,12 +95,13 @@ class PanelOverlay(QWidget):
             self.host.removeEventFilter(self)
             if getattr(self.host, self.SLOT, None) is self:
                 setattr(self.host, self.SLOT, None)
+                set_host_shortcuts_enabled(self.host, True)
             self.closed.emit()
         super().closeEvent(event)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
-            self.close_panel()
+            self.escape_pressed()
         else:
             super().keyPressEvent(event)
 
@@ -107,6 +117,7 @@ def open_overlay(host, overlay):
     if old is not None and old is not overlay:
         old.close_panel()
     setattr(host, overlay.SLOT, overlay)
+    set_host_shortcuts_enabled(host, False)  # F5, Ctrl+F... окна не мешают клавишам панели
     overlay.show()
     overlay.raise_()
     overlay.setFocus()

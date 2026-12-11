@@ -81,6 +81,7 @@ class AdoptionWindow(QWidget):
         self.errorLabel.setTextFormat(Qt.TextFormat.PlainText)
         self.petLabel.setTextFormat(Qt.TextFormat.PlainText)
         self.photoLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.photoLabel.setCursor(Qt.CursorShape.PointingHandCursor)
         self.form = QFormLayout()
         self.form.setSpacing(10)
         self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)

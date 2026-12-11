@@ -534,3 +534,10 @@ QWidget#infoCard QPushButton#complaintBtn { background-color: #E7BE96; color: #F
 QWidget#infoCard QPushButton#complaintBtn:hover { background-color: #DDAE80; }
 
 QFrame#shelterTile QLabel { background: transparent; border: none; padding: 0; }
+
+
+/* поле, которое зафиксировали первым нажатием Enter (см. ux.EnterFlow) */
+QLineEdit[fixed="true"] {
+    border: 2px solid #1F7A6F;
+    background-color: #F0FAF7;
+}

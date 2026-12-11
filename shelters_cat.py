@@ -11,6 +11,7 @@ from validators import check_no_special, check_not_empty
 from review import show_reviews  # Отзывы Вероники (панель поверх окна)
 from complaint import show_complaint  # Жалоба на приют (панель поверх окна)
 from catalog import CatalogWindow  # Чтобы вернуться назад
+from ux import add_host_shortcut, focus_search, hand, ArrowsForList
 
 
 def square_logo(source, size=180, radius=16):
@@ -93,6 +94,12 @@ class SheltersWindow(QMainWindow):
 
         # Подключаем клик по списку к функции показа информации
         self.sheltersList.itemClicked.connect(self.show_shelter_info)
+        # стрелки вверх/вниз меняют строку, и карточка справа обновляется сразу
+        self.sheltersList.currentRowChanged.connect(lambda _row: self.show_shelter_info(None))
+        ArrowsForList(self.searchEdit, self.sheltersList)  # стрелки работают и из поля поиска
+        add_host_shortcut(self, 'Ctrl+F', lambda: focus_search(self.searchEdit))
+        hand(self.shelterLogo)
+        self.sheltersList.setFocus()
 
         # Поиск: по Enter. Если поле очистили - возвращаем полный список
         self.searchEdit.returnPressed.connect(self.search_shelters)

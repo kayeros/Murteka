@@ -10,6 +10,7 @@ from catalog import CatalogWindow
 
 import test_data
 from validators import check_no_special
+from ux import EnterFlow
 
 
 class LoginWindow(QWidget):
@@ -23,7 +24,22 @@ class LoginWindow(QWidget):
         self.registerBtn.clicked.connect(self.open_register)
         self.loginBtn.clicked.connect(self.login)
         self.forgotBtn.clicked.connect(self.forgot_password)
-        self.passwordEdit.returnPressed.connect(self.login)
+        # Enter фиксирует поле, второй Enter переходит дальше (на пароле - входит)
+        self.enter_flow = EnterFlow([self.loginEdit, self.passwordEdit], on_last=self.login)
+
+    def clear_fields(self):
+        """Esc: очищает поля и сообщение об ошибке"""
+        self.loginEdit.clear()
+        self.passwordEdit.clear()
+        self.errorLabel.clear()
+        self.enter_flow.reset()
+        self.loginEdit.setFocus()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.clear_fields()
+        else:
+            super().keyPressEvent(event)
 
     def login(self):
         try:
