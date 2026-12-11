@@ -303,17 +303,17 @@ QLabel#shelterName {
 }
 
 /* --- КАРТОЧКА ПИТОМЦА: плитки с данными --- */
-QFrame#ageTile, QFrame#sexTile, QFrame#kindTile, QFrame#breedTile {
+QFrame#shelterTile, QFrame#ageTile, QFrame#sexTile, QFrame#kindTile, QFrame#breedTile {
     background-color: #F7F9FC;
     border: none;
     border-radius: 12px;
 }
-QLabel#ageCaption, QLabel#sexCaption, QLabel#kindCaption, QLabel#breedCaption {
+QLabel#shelterCaption, QLabel#ageCaption, QLabel#sexCaption, QLabel#kindCaption, QLabel#breedCaption {
     color: #8A97A8;
     font-size: 11px;
     font-weight: 700;
 }
-QLabel#ageValue, QLabel#sexValue, QLabel#kindValue, QLabel#breedValue {
+QFrame#shelterTile QLabel#shelterName, QLabel#ageValue, QLabel#sexValue, QLabel#kindValue, QLabel#breedValue {
     color: #2E659C;
     font-size: 15px;
     font-weight: 800;
@@ -530,5 +530,7 @@ QWidget#infoCard QLabel#contactsLabel { color: #2E659C; font-size: 15px; font-we
 QWidget#infoCard QPushButton { min-height: 44px; border-radius: 10px; font-weight: bold; padding: 0 12px; margin: 0; }
 QWidget#infoCard QPushButton#vkBtn, QWidget#infoCard QPushButton#tgBtn, QWidget#infoCard QPushButton#siteBtn { background-color: #F0F6FF; color: #2E659C; border: none; text-align: center; }
 QWidget#infoCard QPushButton#vkBtn:hover, QWidget#infoCard QPushButton#tgBtn:hover, QWidget#infoCard QPushButton#siteBtn:hover { background-color: #E2EDFB; }
-QWidget#infoCard QPushButton#complaintBtn { background-color: #F0745D; color: #FFFFFF; border: none; }
-QWidget#infoCard QPushButton#complaintBtn:hover { background-color: #DC2626; }
+QWidget#infoCard QPushButton#complaintBtn { background-color: #E7BE96; color: #FFFFFF; border: none; }
+QWidget#infoCard QPushButton#complaintBtn:hover { background-color: #DDAE80; }
+
+QFrame#shelterTile QLabel { background: transparent; border: none; padding: 0; }

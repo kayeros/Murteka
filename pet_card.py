@@ -2,11 +2,14 @@ import sys
 import os
 import shutil
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QWidget, QFileDialog
+from PyQt6.QtWidgets import QApplication, QWidget, QFileDialog, QHBoxLayout, QVBoxLayout, QFrame, QLabel
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
 from validators import check_no_special
+from overlay import show_form
+from adoption import AdoptionWindow
+from rental import RentalWindow
 
 PHOTO_W, PHOTO_H = 200, 250  # должны совпадать с размером photoLabel в pet_card2.ui
 OK_STYLE = 'color:#1F7A6F;'  # зелёный для «Сохранено», ошибки остаются цвета из style.qss
@@ -64,6 +67,38 @@ BADGE_FREE = BADGE + '#1F7A6F;'
 BADGE_BUSY = BADGE + '#D95C45;'
 
 
+def put_shelter_logo(layout, label, shelter):
+    """Показывает приют плиткой: логотип, подпись и название"""
+    from shelters_cat import shelter_logo
+
+    index = layout.indexOf(label)
+    logo = shelter_logo(shelter, 40) if shelter else None
+    if index == -1 or not logo:
+        return
+
+    picture = QLabel()
+    picture.setPixmap(logo)
+    tile = QFrame()
+    tile.setObjectName('shelterTile')
+    row = QHBoxLayout(tile)
+    row.setContentsMargins(12, 8, 12, 8)
+    row.setSpacing(12)
+
+    caption = QLabel('Приют')
+    caption.setObjectName('shelterCaption')
+    text = QVBoxLayout()
+    text.setSpacing(0)
+    text.addWidget(caption)
+
+    layout.removeWidget(label)
+    label.setText(shelter['name'].removeprefix('Приют '))
+    text.addWidget(label)
+
+    row.addWidget(picture)
+    row.addLayout(text, 1)
+    layout.insertWidget(index, tile)
+
+
 class PetCardWindow(QWidget):
     def __init__(self, user, pet_id):
         super().__init__()
@@ -80,11 +115,14 @@ class PetCardWindow(QWidget):
         # Подключаем кнопки
         self.saveBtn.clicked.connect(self.save)
         self.editBtn.clicked.connect(self.enable_edit_mode)
+        self.adoptBtn.clicked.connect(self.open_adoption)
+        self.rentBtn.clicked.connect(self.open_rental)
 
         # Делаем фото кликабельным для смены
         self.photoLabel.mousePressEvent = self.on_photo_clicked
 
         # --- ЗАГРУЗКА ДАННЫХ ---
+        self.add_shelter_logo()
         if self.pet_id is not None:
             self.load_pet()
         else:
@@ -115,6 +153,23 @@ class PetCardWindow(QWidget):
                 self.editBtn.show()
                 self.saveBtn.hide()  # <-- ИСПРАВЛЕНО: Сохранить скрыто до нажатия Редактировать
                 self.set_read_only(True)
+
+    def open_adoption(self):
+        """Форма заявки на усыновление поверх главного окна (карточка при этом закрывается)"""
+        if self.pet_id is not None:
+            show_form(self.window(), AdoptionWindow(self.user, self.pet_id), 'ЗАЯВКА НА УСЫНОВЛЕНИЕ', max_size=(560, 760), fit_content=True)
+
+    def open_rental(self):
+        """Форма заявки на опеку поверх главного окна (карточка при этом закрывается)"""
+        if self.pet_id is not None:
+            show_form(self.window(), RentalWindow(self.user, self.pet_id), 'ЗАЯВКА НА ОПЕКУ', max_size=(560, 760), fit_content=True)
+
+    def add_shelter_logo(self):
+        """Ставит логотип приюта слева от его названия"""
+        pet = test_data.find_by_id(test_data.PETS, self.pet_id) if self.pet_id is not None else None
+        shelter_id = pet['shelter_id'] if pet else self.user['id']
+        shelter = test_data.find_by_id(test_data.USERS, shelter_id)
+        put_shelter_logo(self.verticalLayout, self.shelterName, shelter)
 
     def show_message(self, text, ok=False):
         """Строка под кнопками: пустая строка скрыта, чтобы не оставалось пустого места"""

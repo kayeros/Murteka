@@ -24,12 +24,14 @@ class ShelterWindow(QMainWindow):
         # --- ВЫБОР ИНТЕРФЕЙСА В ЗАВИСИМОСТИ ОТ РОЛИ ---
         if self.user['role'] == 'shelter':
             uic.loadUi('shelter3.ui', self)
+            self.fit_to_window()
             # та же маска, что и в окнах регистрации и заявки: лишнего не введёшь
             self.phoneEdit.setInputMask('+7(000)000-00-00')
             self.setWindowTitle("Муртека: Кабинет приюта")
             self.load_shelter_data()
         else:
             uic.loadUi('user_profile.ui', self)
+            self.fit_to_window()
             self.setWindowTitle("Муртека: Мой профиль")
             self.load_user_data()
 
@@ -130,10 +132,10 @@ class ShelterWindow(QMainWindow):
     EDIT_FIELD = ("QLineEdit, QPlainTextEdit{background:#FFFFFF;border:2px solid #C4D1E1;border-radius:8px;"
                   "color:#2E659C;font-size:14px;font-weight:600;padding:4px 8px;}"
                   "QLineEdit:focus, QPlainTextEdit:focus{border:2px solid #2E659C;}")
-    CARD_STYLE = ("QFrame#contactCard{background:#FDF3F0;border:1px solid #F4D8CC;border-radius:12px;}"
+    CARD_STYLE = ("QFrame#contactCard{background:#F0F6FF;border:1px solid #CFE0F5;border-radius:12px;}"
                   "QFrame#contactCard QLabel{background:transparent;border:none;}")
     SAVE_BTN = "background-color:#2E659C;color:#FFFFFF;border-radius:8px;padding:6px 18px;"
-    VIEW_HEIGHT = 380   # высота визитки в режиме просмотра
+    VIEW_HEIGHT = 335   # высота визитки в режиме просмотра
     MIN_HEIGHT = 290    # ниже нельзя: фото и две кнопки слева перестанут помещаться
     EDIT_HEIGHT = 480   # и с открытой формой (на весь экран её растягивать не нужно)
     EMPTY = '<span style="color:#A0AEC0;font-weight:600;">не указано</span>'
@@ -385,6 +387,17 @@ class ShelterWindow(QMainWindow):
         self.changeLogoBtn.clicked.connect(self.change_user_photo)
 
     # ---- показ данных ----
+    def fit_to_window(self):
+        """Содержимое подстраивается под высоту окна, чтобы низ не обрезался"""
+        from PyQt6.QtWidgets import QVBoxLayout
+        self.centralwidget.setMinimumSize(1000, 0)
+        self.sidebarFrame.setMinimumSize(260, 0)
+        self.tabWidget.setMinimumHeight(220)
+        self.tabWidget.setMaximumHeight(16777215)
+        outer = QVBoxLayout(self.centralwidget)
+        outer.setContentsMargins(3, 7, 9, 4)
+        outer.addWidget(self.horizontalLayout_2.parentWidget())
+
     @staticmethod
     def link_text(url, text):
         return f'<a href="{url}" style="color:#2E659C;text-decoration:none;">{text}</a>'
@@ -761,14 +774,31 @@ class ShelterWindow(QMainWindow):
 
         self.viewName.setText(self.user['name'])
         ratings = [r['rating'] for r in test_data.REVIEWS if r['shelter_id'] == self.user['id']]
+        from PyQt6.QtWidgets import QSizePolicy
+        # плашка по ширине текста, а не на всю строку
+        self.viewRating.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         if ratings:
+            count = len(ratings)
+            if count % 10 == 1 and count % 100 != 11:
+                word = 'отзыв'
+            elif count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+                word = 'отзыва'
+            else:
+                word = 'отзывов'
             # вся строка - ссылка: по клику открывается окно с отзывами
             self.viewRating.setText(
-                f'<a href="reviews" style="color:#F0745D;text-decoration:underline;">'
-                f'★ {sum(ratings) / len(ratings):.1f}   ·   отзывов: {len(ratings)}</a>')
+                f'<a href="reviews" style="color:#2E659C;text-decoration:none;">'
+                f'<span style="color:#F2A93B;">★</span> <b>{sum(ratings) / count:.1f}</b>'
+                f'&nbsp;&nbsp;&nbsp;{count} {word}&nbsp;&nbsp;›</a>')
+            self.viewRating.setStyleSheet(
+                'QLabel { background-color:#F7F9FC; border:1px solid #E2E8F0; border-radius:12px;'
+                ' padding:6px 14px; font-size:15px; font-weight:700; }')
+            self.viewRating.setCursor(Qt.CursorShape.PointingHandCursor)
             self.viewRating.setToolTip('Нажмите, чтобы посмотреть отзывы')
         else:
             self.viewRating.setText('Пока нет отзывов')
+            self.viewRating.setStyleSheet('color:#8A97A8;')
+            self.viewRating.unsetCursor()
             self.viewRating.setToolTip('')
         about = self.user.get('about', '')
         self.viewAbout.setText(about)

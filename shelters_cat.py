@@ -2,7 +2,8 @@ import sys
 import os
 from PyQt6 import uic
 from PyQt6.QtWidgets import QApplication, QMainWindow, QSizePolicy
-from PyQt6.QtGui import QPixmap, QPainter, QColor, QPen, QPainterPath
+from PyQt6.QtCore import QUrl
+from PyQt6.QtGui import QIcon, QDesktopServices, QPixmap, QPainter, QColor, QPen, QPainterPath
 from PyQt6.QtCore import Qt
 import test_data
 from navigation import setup_navigation, swap_window
@@ -36,6 +37,14 @@ def square_logo(source, size=180, radius=16):
     painter.drawPath(path)
     painter.end()
     return result
+
+
+def shelter_logo(shelter, size):
+    """Маленький логотип приюта или None, если картинки нет"""
+    source = QPixmap(shelter.get('photo', ''))
+    if source.isNull():
+        return None
+    return square_logo(source, size, radius=size // 6)
 
 
 class SheltersWindow(QMainWindow):
@@ -101,6 +110,11 @@ class SheltersWindow(QMainWindow):
         # Боковое меню (Главная, Мои заявки, Питомцы, Кабинет...) и кнопка "Выйти"
         setup_navigation(self)
 
+        # Кнопки контактов открывают ссылку в браузере
+        for button in (self.vkBtn, self.tgBtn, self.siteBtn):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, b=button: self.open_contact(b))
+
     def on_search_changed(self, text):
         """Когда поле поиска очищено - показываем все приюты"""
         if not text.strip():
@@ -125,14 +139,18 @@ class SheltersWindow(QMainWindow):
         self.sheltersList.clear()
         self.shelter_ids = []  # Для хранения ID приютов
 
-        for user in test_data.USERS:
-            if user['role'] == 'shelter':
-                if search not in user['name'].lower():
-                    continue
-                # Добавляем название в список
-                self.sheltersList.addItem(user['name'])
-                # Запоминаем ID
-                self.shelter_ids.append(user['id'])
+        shelters = [u for u in test_data.USERS
+                    if u['role'] == 'shelter' and search in u['name'].lower()]
+
+        for shelter in sorted(shelters, key=self.rating_order):
+            ratings = self.shelter_ratings(shelter['id'])
+            title = shelter['name']
+            if ratings:
+                title += f'   ★ {sum(ratings) / len(ratings):.1f}'
+            # Добавляем название в список
+            self.sheltersList.addItem(title)
+            # Запоминаем ID
+            self.shelter_ids.append(shelter['id'])
 
         # Ничего не найдено - очищаем правую карточку, чтобы не висел прошлый приют
         if self.sheltersList.count() == 0:
@@ -146,6 +164,28 @@ class SheltersWindow(QMainWindow):
             self.sheltersList.setCurrentRow(0)
             self.show_shelter_info(self.sheltersList.item(0))
 
+    @staticmethod
+    def shelter_ratings(shelter_id):
+        return [r['rating'] for r in test_data.REVIEWS if r['shelter_id'] == shelter_id]
+
+    def rating_order(self, shelter):
+        """Сначала высокая оценка, при равной - больше отзывов; без отзывов в конце по алфавиту"""
+        ratings = self.shelter_ratings(shelter['id'])
+        average = sum(ratings) / len(ratings) if ratings else 0
+        # round как в списке: одинаковые на вид оценки сравниваются по числу отзывов
+        name = shelter['name'].lower().replace('ё', 'е')
+        return -round(average, 1), -len(ratings), name
+
+    def refresh_order(self, shelter_id):
+        """Пересортировывает список после отзывов, оставляя выбранным тот же приют"""
+        search = self.searchEdit.text().strip().lower()
+        self.load_shelters(search)
+        if shelter_id not in self.shelter_ids:
+            return
+        row = self.shelter_ids.index(shelter_id)
+        self.sheltersList.setCurrentRow(row)
+        self.show_shelter_info(self.sheltersList.item(row))
+
     def show_shelter_info(self, item):
         """Показывает информацию о выбранном приюте в правой карточке"""
         row = self.sheltersList.currentRow()
@@ -157,7 +197,10 @@ class SheltersWindow(QMainWindow):
         if shelter:
             # 1. Название и телефон
             self.shelterNameLabel_2.setText(shelter['name'])
+            self.shelterInfo.setText(shelter.get('about') or 'Описание пока не добавлено')
             self.phoneLabel.setText(f"Тел: {shelter['phone']}")
+
+            self.show_contacts(shelter)
 
             # 2. Считаем средний рейтинг
             ratings = [r['rating'] for r in test_data.REVIEWS if r['shelter_id'] == shelter_id]
@@ -175,12 +218,35 @@ class SheltersWindow(QMainWindow):
             else:
                 self.shelterLogo.setText("Нет логотипа")
 
+    def show_contacts(self, shelter):
+        """Подписывает кнопки контактов адресами выбранного приюта"""
+        folder = os.path.dirname(os.path.abspath(__file__))
+        contacts = (
+            (self.vkBtn, 'ВКонтакте', 'vk', 'vk_icon.png', 'vk.com/', 'https://vk.com/'),
+            (self.tgBtn, 'Telegram', 'telegram', 'telegram_logo.png', '@', 'https://t.me/'),
+            (self.siteBtn, 'Сайт', 'site', 'wondicon-ui-free-website_111210.png', '', 'https://'),
+        )
+        for button, title, key, icon, shown, prefix in contacts:
+            value = shelter.get(key, '').strip().lstrip('@')
+            url = value if value.startswith('http') else prefix + value
+            button.setIcon(QIcon(os.path.join(folder, icon)))
+            button.setText(f"{title}\n{shown + value if value else 'не указано'}")
+            button.setProperty('url', url if value else '')
+            button.setToolTip(url if value else '')
+            button.setEnabled(bool(value))
+
+    def open_contact(self, button):
+        url = button.property('url')
+        if url:
+            QDesktopServices.openUrl(QUrl(url))
+
     def open_review(self):
         """Открывает отзывы выбранного приюта панелью поверх окна"""
         row = self.sheltersList.currentRow()
         if row != -1:
             shelter_id = self.shelter_ids[row]
-            show_reviews(self, self.user, shelter_id)
+            panel = show_reviews(self, self.user, shelter_id)
+            panel.on_closed = lambda: self.refresh_order(shelter_id)
 
     def open_complaint(self):
         """Открывает форму жалобы на выбранный приют панелью поверх окна"""

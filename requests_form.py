@@ -8,7 +8,7 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import QPixmap
 import test_data
 from pet_card import (make_rounded_pixmap, make_placeholder_pixmap, age_text, BADGE,
-                      PHOTO_W, PHOTO_H)
+                      PHOTO_W, PHOTO_H, put_shelter_logo)
 
 # цвет бейджа статуса заявки на фото
 STATUS_COLORS = {
@@ -109,6 +109,7 @@ class RequestFormWindow(QWidget):
         self.nameEdit.setReadOnly(True)
         shelter = test_data.find_by_id(test_data.USERS, self.pet['shelter_id'])
         self.shelterName.setText(shelter['name'] if shelter else "Неизвестен")
+        put_shelter_logo(self.verticalLayout, self.shelterName, shelter)
         age = self.pet['age']
         self.ageValue.setText(age_text(age) if isinstance(age, int) else str(age))
         self.sexValue.setText('Девочка' if self.pet['sex'] == 'ж' else 'Мальчик')

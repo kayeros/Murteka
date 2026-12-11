@@ -1,7 +1,7 @@
 import sys
 import os
 from PyQt6 import uic
-from PyQt6.QtWidgets import QVBoxLayout, QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
@@ -134,6 +134,11 @@ class CatalogWindow(QMainWindow):
 
         self.shelterNameLabel.setText(f"{self.user['name']}")
 
+        # Колонка «Приют» стоит перед «Обо мне»
+        self.petsTable.setColumnCount(6)
+        self.petsTable.setHorizontalHeaderItem(5, QTableWidgetItem('ПРИЮТ'))
+        self.petsTable.horizontalHeader().moveSection(5, 4)
+
         # 5. Первичная загрузка
         self.load_pets()
 
@@ -211,7 +216,7 @@ class CatalogWindow(QMainWindow):
             self.petsTable.setItem(row, 1, name_item)
 
             # Порода
-            breed_item = QTableWidgetItem(f"{pet['kind']}, {pet['breed']}")
+            breed_item = QTableWidgetItem(f"{pet['kind']},\n{pet['breed']}")
             breed_item.setTextAlignment(align_center_left)
             self.petsTable.setItem(row, 2, breed_item)
 
@@ -225,6 +230,8 @@ class CatalogWindow(QMainWindow):
             desc_item.setTextAlignment(align_center_left | Qt.TextFlag.TextWordWrap)
             self.petsTable.setItem(row, 4, desc_item)
 
+            self.petsTable.setCellWidget(row, 5, self.make_shelter_cell(pet['shelter_id']))
+
             self.petsTable.setRowHeight(row, ROW_HEIGHT)
             row += 1
 
@@ -237,6 +244,8 @@ class CatalogWindow(QMainWindow):
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
+        self.petsTable.setColumnWidth(5, 140)
 
         message = f'Найдено: {self.petsTable.rowCount()}'
         if self.shelter_filter is not None:
@@ -244,6 +253,30 @@ class CatalogWindow(QMainWindow):
             if shelter:
                 message = f"Питомцы приюта {shelter['name']}. " + message
         self.statusbar.showMessage(message)
+
+    def make_shelter_cell(self, shelter_id):
+        """Ячейка таблицы: логотип приюта и название под ним"""
+        from shelters_cat import shelter_logo
+
+        cell = QWidget()
+        cell.setStyleSheet("background: transparent;")
+        box = QVBoxLayout(cell)
+        box.setContentsMargins(6, 6, 6, 6)
+        box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        shelter = test_data.find_by_id(test_data.USERS, shelter_id)
+        if shelter:
+            logo = shelter_logo(shelter, 60)
+            if logo:
+                picture = QLabel()
+                picture.setPixmap(logo)
+                picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                box.addWidget(picture)
+            name = QLabel(shelter['name'].removeprefix('Приют '))
+            name.setWordWrap(True)
+            name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            box.addWidget(name)
+        return cell
 
     def reset_shelter_filter(self):
         """Сбрасывает фильтр по приюту и показывает всех питомцев"""
@@ -286,14 +319,14 @@ class CatalogWindow(QMainWindow):
     def open_rental(self):
         try:
             pet_id = self.get_selected_pet_id()
-            show_form(self, RentalWindow(self.user, pet_id), 'ЗАЯВКА НА ОПЕКУ')
+            show_form(self, RentalWindow(self.user, pet_id), 'ЗАЯВКА НА ОПЕКУ', max_size=(560, 760), fit_content=True)
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))
 
     def open_adoption(self):
         try:
             pet_id = self.get_selected_pet_id()
-            show_form(self, AdoptionWindow(self.user, pet_id), 'ЗАЯВКА НА УСЫНОВЛЕНИЕ')
+            show_form(self, AdoptionWindow(self.user, pet_id), 'ЗАЯВКА НА УСЫНОВЛЕНИЕ', max_size=(560, 760), fit_content=True)
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))
 

@@ -3,8 +3,13 @@ import sys
 from pathlib import Path
 
 from PyQt6 import uic
+from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QApplication, QWidget
 import test_data
+from form_common import (apply_request_style, fill_pet_header, show_status, set_flag,
+                         mark_sent, fix_phone_cursor)
+
+MAX_REASON = 500  # максимум символов в рассказе о себе
 
 
 class AdoptionWindow(QWidget):
@@ -12,22 +17,33 @@ class AdoptionWindow(QWidget):
         super().__init__()
         # Форма лежит рядом с кодом; путь работает из любой папки запуска.
         uic.loadUi(str(Path(__file__).with_name('adoption.ui')), self)
-        with open(Path(__file__).with_name('style.qss'), encoding='utf-8') as f:
-            self.setStyleSheet(f.read())
+        apply_request_style(self)
         self.user = user
         self.pet_id = pet_id
+
+        self.errorLabel.hide()  # покажется, когда появится сообщение
+        fix_phone_cursor(self.phoneEdit)
+        self.reasonEdit.textChanged.connect(self.update_counter)
         self.sendBtn.clicked.connect(self.send)
+        self.update_counter()
         self.show_pet_name()
+
+    def update_counter(self):
+        text = self.reasonEdit.toPlainText()
+        if len(text) > MAX_REASON:  # обрезаем вставленный слишком длинный текст
+            self.reasonEdit.setPlainText(text[:MAX_REASON])
+            self.reasonEdit.moveCursor(QTextCursor.MoveOperation.End)
+            return
+        self.counterLabel.setText(f'{len(text)} / {MAX_REASON}')
+        set_flag(self.counterLabel, 'full', len(text) >= MAX_REASON)
 
     def show_pet_name(self):
         # find_by_id возвращает словарь питомца или None.
         pet = test_data.find_by_id(test_data.PETS, self.pet_id)
+        fill_pet_header(self, pet)
         if pet is None:
-            self.petLabel.setText('Питомец не найден')
-            self.errorLabel.setText('Не удалось найти питомца. Откройте окно заново из каталога.')
+            show_status(self.errorLabel, 'Не удалось найти питомца. Откройте окно заново из каталога.')
             self.sendBtn.setEnabled(False)
-            return
-        self.petLabel.setText('Питомец: ' + pet['name'])
 
     def send(self):
         try:
@@ -61,16 +77,20 @@ class AdoptionWindow(QWidget):
                 'phone': phone,
                 'status': 'ожидает',
             })
-            self.errorLabel.setStyleSheet('color: green;')
-            self.errorLabel.setText('Заявка отправлена! Приют свяжется с вами.')
-            self.sendBtn.setEnabled(False)
+            show_status(self.errorLabel, 'Заявка отправлена! Приют свяжется с вами.', ok=True)
+            self.noteBox.hide()  # подсказка «Что дальше?» после отправки не нужна
+            self.reasonEdit.setReadOnly(True)
+            self.phoneEdit.setReadOnly(True)
+            mark_sent(self.sendBtn, self.close)
         except ValueError as error:
-            self.errorLabel.setStyleSheet('color: red;')
-            self.errorLabel.setText('Ошибка: ' + str(error))
+            message = str(error)
+            show_status(self.errorLabel, message[:1].upper() + message[1:])
 
 
 if __name__ == '__main__':
+    from fonts import load_fonts
     app = QApplication(sys.argv)
+    load_fonts()
     # Рекс (id 2): на него ещё нет заявки Ивана. Для проверки дубля поставить 1.
     ex = AdoptionWindow(test_data.USERS[2], 2)
     ex.show()

@@ -1,21 +1,30 @@
 import sys
-from PyQt6.QtWidgets import QApplication, QWidget, QMainWindow
+from pathlib import Path
+
+from PyQt6.QtWidgets import QApplication, QWidget, QSizePolicy
 from PyQt6.QtCore import QDate
 from PyQt6 import uic
 import test_data
+from form_common import apply_request_style, fill_pet_header, show_status, set_flag, mark_sent, days_text
+
+MAX_DAYS = 30  # максимальный срок опеки
 
 
 class RentalWindow(QWidget):
     def __init__(self, user, pet_id):
         super().__init__()
-        uic.loadUi('rental.ui', self)
+        uic.loadUi(str(Path(__file__).with_name('rental.ui')), self)
+        apply_request_style(self)
 
         self.user = user
         self.pet_id = pet_id
 
         self.pet = test_data.find_by_id(test_data.PETS, self.pet_id)
-        if self.pet:
-            self.petLabel.setText('Питомец: ' + self.pet['name'])
+        fill_pet_header(self, self.pet)
+        self.errorLabel.hide()  # покажется, когда появится сообщение
+        if self.pet is None:
+            show_status(self.errorLabel, 'Не удалось найти питомца. Откройте окно заново из каталога.')
+            self.sendBtn.setEnabled(False)
 
         today = QDate.currentDate()
 
@@ -23,15 +32,42 @@ class RentalWindow(QWidget):
         self.dateFromEdit.setDate(today)
 
         self.dateToEdit.setMinimumDate(today.addDays(1))
+        self.dateToEdit.setMaximumDate(today.addDays(MAX_DAYS))
         self.dateToEdit.setDate(today.addDays(7))
-        self.dateFromEdit.dateChanged.connect(self.update_days)
+        self.dateFromEdit.dateChanged.connect(self.on_from_changed)
         self.dateToEdit.dateChanged.connect(self.update_days)
+
+        # быстрый выбор срока: кнопки 7 / 14 / 30 дней
+        self.chips = {7: self.chip7, 14: self.chip14, 30: self.chip30}
+        for days, button in self.chips.items():
+            button.clicked.connect(lambda _checked=False, d=days: self.set_term(d))
+
+        # клик по строке согласия переключает галочку (текст длинный, он не внутри QCheckBox)
+        self.agreeCheckBox.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.agreeBox.mousePressEvent = lambda event: self.agreeCheckBox.toggle()
         self.sendBtn.clicked.connect(self.send)
+        self.update_days()
+
+    def set_term(self, days):
+        self.dateToEdit.setDate(self.dateFromEdit.date().addDays(days))
+        self.update_days()
+
+    def on_from_changed(self, date):
+        """Дата окончания всегда позже начала и не дальше 30 дней от него"""
+        self.dateToEdit.setMinimumDate(date.addDays(1))
+        self.dateToEdit.setMaximumDate(date.addDays(MAX_DAYS))
         self.update_days()
 
     def update_days(self):
         days = self.dateFromEdit.date().daysTo(self.dateToEdit.date())
-        self.daysLabel.setText(f'Срок: {days} дн.')
+        bad = days < 1 or days > MAX_DAYS
+        self.daysLabel.setText(days_text(max(days, 0)))
+        set_flag(self.daysLabel, 'bad', bad)
+        self.termHint.setText(f'Не дольше {MAX_DAYS} дней' if bad else
+                              f'Вернуть до {self.dateToEdit.date().toString("dd.MM.yyyy")}')
+        set_flag(self.termHint, 'bad', bad)
+        for chip_days, button in self.chips.items():
+            button.setChecked(chip_days == days)
 
     def send(self):
         try:
@@ -43,8 +79,11 @@ class RentalWindow(QWidget):
             if days < 1:
                 raise ValueError('Дата окончания должна быть позже даты начала')
 
-            if days > 30:
-                raise ValueError('Опека не может быть дольше 30 дней')
+            if days > MAX_DAYS:
+                raise ValueError(f'Опека не может быть дольше {MAX_DAYS} дней')
+
+            if self.pet is None:
+                raise ValueError('Питомец не найден')
 
             if self.pet['status'] != 'свободен':
                 raise ValueError('Питомец уже на передержке!')
@@ -62,16 +101,20 @@ class RentalWindow(QWidget):
                 'status': 'ожидает',
             })
 
-            self.errorLabel.setStyleSheet("color: green; font-weight: bold;")
-            self.errorLabel.setText('Заявка отправлена! Ждите решения приюта')
-            self.sendBtn.setEnabled(False)
+            show_status(self.errorLabel, 'Заявка отправлена! Ждите решения приюта.', ok=True)
+            for widget in (self.dateFromEdit, self.dateToEdit, self.chip7, self.chip14, self.chip30,
+                           self.agreeCheckBox, self.agreeBox):
+                widget.setEnabled(False)
+            mark_sent(self.sendBtn, self.close)
 
         except ValueError as error:
-            self.errorLabel.setStyleSheet("color: red; font-weight: bold;")
-            self.errorLabel.setText(str(error))
+            show_status(self.errorLabel, str(error))
+
 
 if __name__ == '__main__':
+    from fonts import load_fonts
     app = QApplication(sys.argv)
+    load_fonts()
     ex = RentalWindow(test_data.USERS[2], 2)
     ex.show()
     sys.exit(app.exec())
