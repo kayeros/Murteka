@@ -1,7 +1,7 @@
 import sys
 import os
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel
+from PyQt6.QtWidgets import QVBoxLayout, QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
@@ -69,6 +69,17 @@ class CatalogWindow(QMainWindow):
     def __init__(self, user, shelter_id=None):
         super().__init__()
         uic.loadUi('catalog.ui', self)
+
+        # Содержимое подстраивается под высоту окна, чтобы нижние кнопки
+        # не обрезались: если места мало, уменьшается только таблица
+        self.centralwidget.setMinimumSize(1000, 0)
+        self.contentWidget_2.setMinimumSize(890, 0)
+        content = QVBoxLayout(self.contentWidget_2)
+        content.setContentsMargins(0, 10, 0, 8)
+        content.addWidget(self.gridLayout_3.parentWidget())
+        outer = QVBoxLayout(self.centralwidget)
+        outer.setContentsMargins(2, 6, 9, 2)
+        outer.addWidget(self.horizontalLayout_2.parentWidget())
 
         # Если задан shelter_id - показываем только питомцев этого приюта
         self.shelter_filter = shelter_id

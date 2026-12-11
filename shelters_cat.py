@@ -1,8 +1,8 @@
 import sys
 import os
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QMainWindow
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtWidgets import QApplication, QMainWindow, QSizePolicy
+from PyQt6.QtGui import QPixmap, QPainter, QColor, QPen, QPainterPath
 from PyQt6.QtCore import Qt
 import test_data
 from navigation import setup_navigation, swap_window
@@ -10,6 +10,32 @@ from validators import check_no_special, check_not_empty
 from review import show_reviews  # Отзывы Вероники (панель поверх окна)
 from complaint import show_complaint  # Жалоба на приют (панель поверх окна)
 from catalog import CatalogWindow  # Чтобы вернуться назад
+
+
+def square_logo(source, size=180, radius=16):
+    """Логотип в квадрате со скруглёнными углами, как в кабинете (файл не меняется)"""
+    image = source.toImage()
+    # У картинок-кружков углы прозрачные: заливаем квадрат цветом самого круга
+    color = image.pixelColor(0, 0)
+    if color.alpha() == 0:
+        color = image.pixelColor(image.width() // 2, int(image.height() * 0.94))
+    picture = source.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation)
+
+    result = QPixmap(size, size)
+    result.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(result)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    path = QPainterPath()
+    path.addRoundedRect(1, 1, size - 2, size - 2, radius, radius)
+    painter.fillPath(path, color)
+    painter.setClipPath(path)
+    painter.drawPixmap((size - picture.width()) // 2, (size - picture.height()) // 2, picture)
+    painter.setClipping(False)
+    painter.setPen(QPen(QColor('#E2E8F0'), 2))
+    painter.drawPath(path)
+    painter.end()
+    return result
 
 
 class SheltersWindow(QMainWindow):
@@ -21,6 +47,20 @@ class SheltersWindow(QMainWindow):
         if os.path.exists('style.qss'):
             with open('style.qss', encoding='utf-8') as f:
                 self.setStyleSheet(f.read())
+
+        # Список приютов всегда одной ширины, а длинное название приюта справа
+        # переносится на вторую строку и не растягивает правую карточку
+        self.sheltersList.setFixedWidth(320)
+        self.shelterNameLabel_2.setWordWrap(True)
+        self.shelterNameLabel_2.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+        # Правая часть - белая карточка. Высота текста постоянная,
+        # чтобы кнопки не прыгали при смене приюта
+        self.infoCard.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.shelterNameLabel_2.setFixedHeight(76)
+        self.shelterNameLabel_2.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
+        self.verticalLayout_3.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        self.shelterInfo.setWordWrap(True)
 
         self.user = user
         self.setWindowTitle("Муртека: Приюты")
@@ -131,7 +171,7 @@ class SheltersWindow(QMainWindow):
             logo_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"shelter_{shelter['id']}.png")
             if os.path.exists(logo_file):
                 pixmap = QPixmap(logo_file)
-                self.shelterLogo.setPixmap(pixmap.scaled(150, 150, Qt.AspectRatioMode.KeepAspectRatio))
+                self.shelterLogo.setPixmap(square_logo(pixmap))
             else:
                 self.shelterLogo.setText("Нет логотипа")
 

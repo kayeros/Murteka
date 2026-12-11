@@ -209,7 +209,8 @@ class PetCardWindow(QWidget):
     def change_photo(self):
         file_name, _ = QFileDialog.getOpenFileName(self, "Выберите фото питомца", "", "Images (*.png *.jpg *.jpeg)")
         if file_name:
-            new_photo_name = self.nameEdit.text().strip().lower() + '.png'
+            os.makedirs('pet_photos', exist_ok=True)
+            new_photo_name = os.path.join('pet_photos', self.nameEdit.text().strip().lower() + '.png')
             try:
                 shutil.copy(file_name, new_photo_name)
                 self.load_photo({'name': self.nameEdit.text().strip(), 'photo': new_photo_name})

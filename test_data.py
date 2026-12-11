@@ -4,47 +4,76 @@
 
 USERS = [
     {'id': 1, 'login': 'shelter1', 'password': '123456', 'role': 'shelter',
-     'name': 'Приют «Добрые руки»', 'phone': '+7(912)111-11-11'},
+     'name': 'Приют «Добрые руки»', 'phone': '+7(912)111-11-11', 'photo': 'shelter_1.png'},
     {'id': 2, 'login': 'shelter2', 'password': '123456', 'role': 'shelter',
-     'name': 'Приют «Верный друг»', 'phone': '+7(912)222-22-22'},
+     'name': 'Приют «Верный друг»', 'phone': '+7(912)222-22-22', 'photo': 'shelter_2.png'},
+    {'id': 4, 'login': 'shelter3', 'password': '123456', 'role': 'shelter',
+     'name': 'Приют «Мягкая лапка»', 'phone': '+7(912)444-44-44', 'photo': 'shelter_4.png'},
+    {'id': 5, 'login': 'shelter4', 'password': '123456', 'role': 'shelter',
+     'name': 'Приют «Пушистое сердце»', 'phone': '+7(912)555-55-55', 'photo': 'shelter_5.png'},
+    {'id': 6, 'login': 'shelter5', 'password': '123456', 'role': 'shelter',
+     'name': 'Приют «Тёплый дом»', 'phone': '+7(912)666-66-66', 'photo': 'shelter_6.png'},
+    {'id': 7, 'login': 'shelter6', 'password': '123456', 'role': 'shelter',
+     'name': 'Приют «Лапа помощи»', 'phone': '+7(912)777-77-77', 'photo': 'shelter_7.png'},
     {'id': 3, 'login': 'user1', 'password': '123456', 'role': 'user',
-     'name': 'Иван Петров', 'phone': '+7(912)333-33-33', 'nick': 'user1'},
+     'name': 'Иван Петров', 'phone': '+7(912)333-33-33'},
 ]
 
 PETS = [
     {'id': 1, 'shelter_id': 1, 'name': 'Барсик', 'kind': 'Кошка', 'breed': 'беспородный',
      'age': 2, 'sex': 'м', 'description': 'Ласковый, любит спать на коленях.', 'status': 'свободен',
-     'photo': 'barsik.png'},
+     'photo': 'pet_photos/barsik.png'},
     {'id': 2, 'shelter_id': 2, 'name': 'Рекс', 'kind': 'Собака', 'breed': 'овчарка',
      'age': 4, 'sex': 'м', 'description': 'Добрый, любит долгие прогулки.', 'status': 'свободен',
-     'photo': 'rex.png'},
+     'photo': 'pet_photos/rex.png'},
     {'id': 3, 'shelter_id': 1, 'name': 'Мурка', 'kind': 'Кошка', 'breed': 'сиамская',
      'age': 1, 'sex': 'ж', 'description': 'Игривая и очень разговорчивая.', 'status': 'на опеке',
-     'photo': 'murka.png'},
+     'photo': 'pet_photos/murka.png'},
     {'id': 4, 'shelter_id': 2, 'name': 'Бублик', 'kind': 'Собака', 'breed': 'такса',
      'age': 3, 'sex': 'м', 'description': 'Маленький, но смелый.', 'status': 'свободен',
-     'photo': 'bublik.png'},
+     'photo': 'pet_photos/bublik.png'},
     {'id': 5, 'shelter_id': 1, 'name': 'Снежок', 'kind': 'Кошка', 'breed': 'британская',
      'age': 5, 'sex': 'м', 'description': 'Спокойный, подойдёт для квартиры.', 'status': 'свободен',
-     'photo': 'snezhok.png'},
+     'photo': 'pet_photos/snezhok.png'},
     {'id': 6, 'shelter_id': 2, 'name': 'Лайма', 'kind': 'Собака', 'breed': 'дворняга',
-     'age': 2, 'sex': 'ж', 'description': 'Очень умная, знает команды.', 'status': 'свободен',
-     'photo': 'laima.png'},
-    {'id': 7, 'shelter_id': 1, 'name': 'Тихон', 'kind': 'Кошка', 'breed': 'полосатый',
-     'age': 1, 'sex': 'м', 'description': 'Хитро улыбается и всё понимает. Любит тёплые пледы.',
-     'status': 'свободен', 'photo': 'tikhon.png'},
-    {'id': 8, 'shelter_id': 2, 'name': 'Пончик', 'kind': 'Кошка', 'breed': 'шотландская',
-     'age': 3, 'sex': 'м', 'description': 'Пушистый и любопытный, всегда сидит рядом с компьютером.',
-     'status': 'свободен', 'photo': 'ponchik.png'},
-    {'id': 9, 'shelter_id': 1, 'name': 'Персик', 'kind': 'Кошка', 'breed': 'британская',
-     'age': 1, 'sex': 'ж', 'description': 'Нежная малышка, не расстаётся с любимой рыбкой.',
-     'status': 'свободен', 'photo': 'persik.png'},
-    {'id': 10, 'shelter_id': 2, 'name': 'Граф', 'kind': 'Кошка', 'breed': 'беспородный',
-     'age': 4, 'sex': 'м', 'description': 'Чёрный как ночь, всегда при галстуке. Очень воспитанный.',
-     'status': 'свободен', 'photo': 'graf.png'},
-    {'id': 11, 'shelter_id': 1, 'name': 'Ричи', 'kind': 'Собака', 'breed': 'метис аусси',
-     'age': 1, 'sex': 'м', 'description': 'Весёлый щенок с умными глазами, любит играть и учиться.',
-     'status': 'свободен', 'photo': 'richi.png'},
+     'age': 1, 'sex': 'ж', 'description': 'Очень умная, знает команды.', 'status': 'свободен',
+     'photo': 'pet_photos/layma.png'},
+    {'id': 7, 'shelter_id': 4, 'name': 'Тигра', 'kind': 'Кошка', 'breed': 'беспородный',
+     'age': 5, 'sex': 'ж', 'description': 'Красивые глаза и умный взгляд, спокойная.', 'status': 'на опеке',
+     'photo': 'pet_photos/tigra.png'},
+    {'id': 8, 'shelter_id': 4, 'name': 'Йоши', 'kind': 'Собака', 'breed': 'шелти',
+     'age': 1, 'sex': 'м', 'description': 'Активный и добрый, любит играть.', 'status': 'на опеке',
+     'photo': 'pet_photos/yoshi.png'},
+    {'id': 9, 'shelter_id': 5, 'name': 'Даша', 'kind': 'Кошка', 'breed': 'беспородный',
+     'age': 4, 'sex': 'ж', 'description': 'Спокойная и своенравная, подойдет для квартиры.', 'status': 'свободен',
+     'photo': 'pet_photos/dasha.png'},
+    {'id': 10, 'shelter_id': 5, 'name': 'Дэймон', 'kind': 'Собака', 'breed': 'дворняга',
+     'age': 2, 'sex': 'м', 'description': 'Умный и активный.', 'status': 'на опеке',
+     'photo': 'pet_photos/daymon.png'},
+    {'id': 11, 'shelter_id': 6, 'name': 'Персик', 'kind': 'Кошка', 'breed': 'беспородный',
+     'age': 1, 'sex': 'м', 'description': 'Рыжий непоседа, обожает игрушки.', 'status': 'свободен',
+     'photo': 'pet_photos/persik.png'},
+    {'id': 12, 'shelter_id': 6, 'name': 'Пончик', 'kind': 'Кошка', 'breed': 'сибирская',
+     'age': 3, 'sex': 'м', 'description': 'Пушистый и любопытный, любит быть рядом с человеком.', 'status': 'свободен',
+     'photo': 'pet_photos/ponchik.png'},
+    {'id': 13, 'shelter_id': 6, 'name': 'Пушок', 'kind': 'Кошка', 'breed': 'британская',
+     'age': 1, 'sex': 'м', 'description': 'Шоколадный котёнок, тихий и ласковый.', 'status': 'свободен',
+     'photo': 'pet_photos/pushok.png'},
+    {'id': 14, 'shelter_id': 7, 'name': 'Тобик', 'kind': 'Собака', 'breed': 'корги',
+     'age': 2, 'sex': 'м', 'description': 'Весёлый и дружелюбный, всегда улыбается.', 'status': 'свободен',
+     'photo': 'pet_photos/tobik.png'},
+    {'id': 15, 'shelter_id': 7, 'name': 'Рич', 'kind': 'Собака', 'breed': 'метис',
+     'age': 1, 'sex': 'м', 'description': 'Трёхцветный щенок, добрый и хорошо ладит с детьми.', 'status': 'свободен',
+     'photo': 'pet_photos/richi.png'},
+    {'id': 16, 'shelter_id': 7, 'name': 'Тихон', 'kind': 'Кошка', 'breed': 'беспородный',
+     'age': 1, 'sex': 'м', 'description': 'Полосатый котёнок, любопытный и игривый.', 'status': 'свободен',
+     'photo': 'pet_photos/tikhon.png'},
+    {'id': 17, 'shelter_id': 6, 'name': 'Граф', 'kind': 'Кошка', 'breed': 'беспородный',
+     'age': 3, 'sex': 'м', 'description': 'Элегантный чёрный кот, всегда при галстуке.', 'status': 'свободен',
+     'photo': 'pet_photos/graf.png'},
+    {'id': 18, 'shelter_id': 7, 'name': 'Бим', 'kind': 'Собака', 'breed': 'дворняга',
+     'age': 3, 'sex': 'м', 'description': 'Дружелюбный и выносливый, любит гулять.', 'status': 'свободен',
+     'photo': 'pet_photos/laima.png'},
 ]
 
 # Заявки на опеку. Одна уже лежит, чтобы кабинету приюта было что показать.
@@ -64,9 +93,6 @@ REVIEWS = [
     {'id': 1, 'shelter_id': 1, 'user_id': 3, 'rating': 5, 'text': 'Очень заботливые, помогли с выбором.'},
 ]
 
-# Жалобы на приюты (одна жалоба от пользователя на приют).
-COMPLAINTS = []
-
 
 def find_by_id(table, item_id):
     # Ищет в списке словарь с нужным id. Если не нашёл, возвращает None
@@ -85,60 +111,54 @@ def next_id(table):
     return biggest + 1
 
 
-# ---------- отзывы: один пользователь = один отзыв на приют ----------
+# ---------- отзывы о приютах (их использует review.py) ----------
 
 def find_user_review(shelter_id, user_id):
-    # Отзыв пользователя о приюте или None. Если вдруг их несколько, берём самый свежий
-    found = None
-    for row in REVIEWS:
-        if row['shelter_id'] == shelter_id and row['user_id'] == user_id:
-            found = row
-    return found
+    # Отзыв пользователя об этом приюте. Если не писал, возвращает None
+    for review in REVIEWS:
+        if review['shelter_id'] == shelter_id and review['user_id'] == user_id:
+            return review
+    return None
+
+
+def _check_review(rating, text):
+    # Общая проверка оценки и текста. При ошибке бросает ValueError (его показывает review.py)
+    if not isinstance(rating, int) or not 1 <= rating <= 5:
+        raise ValueError('оценка должна быть от 1 до 5')
+    if not text or not text.strip():
+        raise ValueError('напишите текст отзыва')
 
 
 def add_review(shelter_id, user_id, rating, text):
-    # Новый отзыв. Второй отзыв о том же приюте от того же пользователя запрещён
+    # Добавляет отзыв. Об одном приюте один пользователь может оставить только один отзыв
+    _check_review(rating, text)
+    if find_by_id(USERS, shelter_id) is None:
+        raise ValueError('приют не найден')
     if find_user_review(shelter_id, user_id) is not None:
-        raise ValueError('вы уже оставили отзыв об этом приюте, его можно изменить или удалить')
+        raise ValueError('вы уже оставляли отзыв об этом приюте')
     review = {'id': next_id(REVIEWS), 'shelter_id': shelter_id, 'user_id': user_id,
-              'rating': rating, 'text': text}
+              'rating': rating, 'text': text.strip()}
     REVIEWS.append(review)
     return review
 
 
 def update_review(review_id, rating, text):
+    # Меняет оценку и текст существующего отзыва
+    _check_review(rating, text)
     review = find_by_id(REVIEWS, review_id)
     if review is None:
         raise ValueError('отзыв не найден')
     review['rating'] = rating
-    review['text'] = text
+    review['text'] = text.strip()
     return review
 
 
 def delete_review(review_id):
+    # Удаляет отзыв по id
     review = find_by_id(REVIEWS, review_id)
     if review is None:
         raise ValueError('отзыв не найден')
     REVIEWS.remove(review)
-
-
-# ---------- жалобы на приюты ----------
-
-def find_user_complaint(shelter_id, user_id):
-    for row in COMPLAINTS:
-        if row['shelter_id'] == shelter_id and row['user_id'] == user_id:
-            return row
-    return None
-
-
-def add_complaint(shelter_id, user_id, reason, text):
-    # Новая жалоба. Повторно жаловаться на тот же приют нельзя (чтобы не заспамить)
-    if find_user_complaint(shelter_id, user_id) is not None:
-        raise ValueError('вы уже отправляли жалобу на этот приют')
-    complaint = {'id': next_id(COMPLAINTS), 'shelter_id': shelter_id, 'user_id': user_id,
-                 'reason': reason, 'text': text, 'status': 'новая'}
-    COMPLAINTS.append(complaint)
-    return complaint
 
 
 import csv

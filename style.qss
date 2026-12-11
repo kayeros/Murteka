@@ -522,3 +522,13 @@ QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
 QScrollBar::handle:horizontal { background: #C4D1E1; border-radius: 4px; min-width: 30px; }
 
 
+
+/* ===== Карточка приюта ===== */
+QWidget#infoCard { background-color: #FFFFFF; border: 2px solid #E2E8F0; border-radius: 16px; }
+QWidget#infoCard QLabel { background: transparent; border: none; padding: 0; }
+QWidget#infoCard QLabel#contactsLabel { color: #2E659C; font-size: 15px; font-weight: bold; border-top: 1px solid #E2E8F0; padding-top: 16px; }
+QWidget#infoCard QPushButton { min-height: 44px; border-radius: 10px; font-weight: bold; padding: 0 12px; margin: 0; }
+QWidget#infoCard QPushButton#vkBtn, QWidget#infoCard QPushButton#tgBtn, QWidget#infoCard QPushButton#siteBtn { background-color: #F0F6FF; color: #2E659C; border: none; text-align: center; }
+QWidget#infoCard QPushButton#vkBtn:hover, QWidget#infoCard QPushButton#tgBtn:hover, QWidget#infoCard QPushButton#siteBtn:hover { background-color: #E2EDFB; }
+QWidget#infoCard QPushButton#complaintBtn { background-color: #F0745D; color: #FFFFFF; border: none; }
+QWidget#infoCard QPushButton#complaintBtn:hover { background-color: #DC2626; }

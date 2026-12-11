@@ -237,7 +237,7 @@ class MyPetsWindow(QMainWindow):
                         'age': self.petsTable.item(i, 3).text().replace(' г.', ''),
                         'description': self.petsTable.item(i, 4).text(),
                         'status': self.petsTable.item(i, 5).text(),
-                        'photo': f"{p_name.lower()}.png"
+                        'photo': f"pet_photos/{p_name.lower()}.png"
                     })
             self.statusbar.showMessage('Файл сохранен.')
         except Exception as err:

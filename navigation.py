@@ -3,7 +3,7 @@
 Подключение: в __init__ окна после загрузки .ui вызвать setup_navigation(self).
 Окну нужен атрибут self.user (задаётся ДО вызова setup_navigation).
 """
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 
 # окна, на которые уже ушли, держим в списке, чтобы Python не удалил их посреди обработки клика
 _alive = []
@@ -12,6 +12,66 @@ _alive = []
 def _keep(window):
     _alive.append(window)
     del _alive[:-10]
+
+
+# одинаковые отступы во всех окнах, чтобы при переходах ничего не «прыгало»
+_ROOT_MARGINS = (6, 6, 6, 6)
+_SPACING = 6
+_QWIDGETSIZE_MAX = 16777215
+
+
+def _wrap(parent, margins):
+    """Если внутри parent контент лежит «вручную» (с фиксированной геометрией из .ui),
+    кладёт его в layout, чтобы он растягивался вместе с окном."""
+    if parent is None or parent.layout() is not None:
+        return
+    # uic переименовывает одинаковые имена (layoutWidget1, ...), поэтому ищем по родителю
+    kids = [c for c in parent.children() if isinstance(c, QWidget)]
+    if len(kids) != 1:
+        return
+    inner = kids[0]
+    lay = QVBoxLayout(parent)
+    lay.setContentsMargins(*margins)
+    lay.setSpacing(0)
+    lay.addWidget(inner)
+
+
+def unify_layout(window):
+    """Приводит раскладку всех окон к одному виду: боковое меню и контент занимают
+    одинаковое место, окно ничем не отличается от соседнего при смене раздела."""
+    central = getattr(window, 'centralwidget', None)
+    if central is None:
+        return
+    sidebar = getattr(window, 'sidebarFrame', None)
+    if sidebar is not None:
+        sidebar.setFixedWidth(260)
+        sidebar.setMinimumHeight(220)
+        sidebar.setMaximumHeight(_QWIDGETSIZE_MAX)
+        _wrap(sidebar, (10, 11, 9, 8))
+    content = getattr(window, 'contentWidget_2', None)
+    _wrap(content, (0, 10, 9, 9))
+
+    if central.layout() is not None:
+        return  # корневой layout уже есть (его вешает само окно)
+    root = QHBoxLayout(central)
+    root.setContentsMargins(*_ROOT_MARGINS)
+    root.setSpacing(_SPACING)
+    kids = [c for c in central.children() if isinstance(c, QWidget)]
+    outer = kids[0] if len(kids) == 1 and kids[0].layout() is not None else None
+    if outer is not None:
+        # sidebar + контент уже лежат в horizontalLayout_2 внутри layoutWidget
+        inner_layout = outer.layout()
+        if inner_layout is not None:
+            inner_layout.setContentsMargins(0, 0, 0, 0)
+            inner_layout.setSpacing(_SPACING)
+        root.addWidget(outer)
+    else:
+        # окно «О приютах»: боковое меню и контент лежат отдельно
+        content = getattr(window, 'contentWidget', None)
+        if sidebar is not None:
+            root.addWidget(sidebar)
+        if content is not None:
+            root.addWidget(content, 1)
 
 
 def swap_window(old, new):
@@ -36,12 +96,13 @@ def swap_window(old, new):
 def apply_role_menu(window):
     """Показывает в боковом меню только пункты, доступные роли пользователя.
 
-    Приют: «Питомцы», «Входящие заявки», «Кабинет приюта» (без «Мои заявки»).
-    Пользователь: «Мои заявки» и «Профиль» (без «Питомцы» и «Входящие заявки»).
+    Приют: «Питомцы» и «Кабинет приюта» (заявки - вкладки внутри кабинета).
+    Пользователь: «Мои заявки» и «Профиль» (без «Питомцы»).
+    «Входящие заявки» скрыты у всех: это то же окно, что и кабинет.
     Нужно во всех окнах: в .ui-файлах присутствуют все кнопки сразу.
     """
     is_shelter = window.user['role'] == 'shelter'
-    hidden = ('btnMyApplications',) if is_shelter else ('btnMyPets', 'btnRequests')
+    hidden = ('btnMyApplications', 'btnRequests') if is_shelter else ('btnMyPets', 'btnRequests')
     if not is_shelter:
         # у обычного пользователя вместо «Кабинета приюта» - его «Профиль» (то же окно)
         stats_btn = getattr(window, 'btnStats', None)
@@ -55,6 +116,7 @@ def apply_role_menu(window):
 
 def setup_navigation(window):
     """Подключает кнопки бокового меню и кнопку «Выйти» (если они есть в окне)."""
+    unify_layout(window)
     apply_role_menu(window)
     for name in ('btnCatalog', 'btnShelters', 'btnMyPets',
                  'btnMyApplications', 'btnRequests', 'btnStats'):
