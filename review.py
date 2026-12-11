@@ -13,15 +13,17 @@
 """
 import sys
 from pathlib import Path
+from functools import wraps
 
 from PyQt6.QtCore import Qt, QEvent, QTimer
-from PyQt6.QtGui import QTextCursor
+from PyQt6.QtGui import QTextCursor, QPixmap, QImageReader
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-                             QScrollArea, QPlainTextEdit, QPushButton, QProgressBar, QSizePolicy,
+                             QScrollArea, QPlainTextEdit, QPushButton, QProgressBar, QSizePolicy, QFileDialog,
                              )
 
 from overlay import PanelOverlay, open_overlay
 import test_data
+from adoption import valid_user, record, show_validation_popup
 
 MAX_TEXT = 500  # максимум символов в отзыве
 RATING_HINTS = {1: 'Плохо', 2: 'Не очень', 3: 'Нормально', 4: 'Хорошо', 5: 'Отлично'}
@@ -72,6 +74,39 @@ TOAST_STYLE = ('color:#1F7A6F;background-color:#E6F5F2;border:1px solid #BFE5DE;
                'padding:7px 14px;font-size:13px;font-weight:700;')
 
 
+DATA_ERRORS = (ValueError, KeyError, TypeError, AttributeError, OSError)
+
+
+def guarded(method):
+    """Ошибки данных показываем внутри панели, Qt-обработчик не обрывается."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        try:
+            return method(self, *args, **kwargs)
+        except DATA_ERRORS as error:
+            self.show_toast('Ошибка: ' + str(error))
+    return wrapped
+
+
+def review_rows():
+    rows = test_data.REVIEWS
+    if not isinstance(rows, list):
+        raise ValueError('список отзывов повреждён')
+    ids = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('повреждена запись отзыва')
+        for field in ('id', 'shelter_id', 'user_id', 'rating'):
+            if type(row.get(field)) is not int or row[field] < 1:
+                raise ValueError('повреждено поле ' + field + ' в отзыве')
+        if row['id'] in ids or row['rating'] > 5:
+            raise ValueError('повреждены номер или оценка отзыва')
+        if not isinstance(row.get('text'), str) or not row['text'].strip():
+            raise ValueError('отзыв не содержит текста')
+        ids.add(row['id'])
+    return rows
+
+
 def plural(n, one, few, many):
     """1 отзыв, 2 отзыва, 5 отзывов"""
     if 11 <= n % 100 <= 14:
@@ -89,7 +124,17 @@ def stars(n):
 
 def show_reviews(host, user, shelter_id):
     """Показывает отзывы панелью поверх окна host (QMainWindow). Повторный вызов заменяет старую панель."""
-    return open_overlay(host, ReviewOverlay(host, user, shelter_id))
+    panel = ReviewOverlay(host, user, shelter_id)
+    def refresh_host():
+        # Обновляем рейтинг уже выбранной карточки без сброса поиска.
+        if hasattr(host, 'sheltersList') and hasattr(host, 'show_shelter_info'):
+            item = host.sheltersList.currentItem()
+            if item is not None:
+                host.show_shelter_info(item)
+        elif hasattr(host, 'refresh_shelter_profile'):
+            host.refresh_shelter_profile()
+    panel.closed.connect(refresh_host)
+    return open_overlay(host, panel)
 
 
 class ReviewOverlay(PanelOverlay):
@@ -99,8 +144,10 @@ class ReviewOverlay(PanelOverlay):
         self.shelter_id = shelter_id
         self.rating = 0  # выбранная оценка в форме (0 - ещё не выбрана)
         self.starButtons = []
-        self.can_write = user['role'] == 'user'  # приют свои отзывы только читает
+        self.can_write = isinstance(user, dict) and user.get('role') == 'user'  # приют свои отзывы только читает
         self.editing = False  # правим свой отзыв
+        self.editing_id = None
+        self.photo_data = None
         self.confirming = False  # спросили «Удалить отзыв?»
         self.toastTimer = QTimer(self)
         self.toastTimer.setSingleShot(True)
@@ -128,6 +175,7 @@ class ReviewOverlay(PanelOverlay):
 
         # заголовок и кнопка «Закрыть»
         self.shelterLabel = QLabel()
+        self.shelterLabel.setTextFormat(Qt.TextFormat.PlainText)
         root.addLayout(self.make_header('ОТЗЫВЫ О ПРИЮТЕ', self.shelterLabel))
 
         # карточка с общим рейтингом
@@ -171,6 +219,13 @@ class ReviewOverlay(PanelOverlay):
             right.addLayout(bar_row)
             self.bars[n] = (bar, count)
 
+        self.shelterPhoto = QLabel()
+        image = QPixmap(str(Path(__file__).with_name(f'shelter_{self.shelter_id}.png')))
+        if image.isNull():
+            image = QPixmap(str(Path(__file__).with_name('free-icon-paw-672716.png')))
+        self.shelterPhoto.setPixmap(image.scaled(120, 100, Qt.AspectRatioMode.KeepAspectRatio,
+                                               Qt.TransformationMode.SmoothTransformation))
+        summary.addWidget(self.shelterPhoto)
         summary.addLayout(left)
         summary.addLayout(right, 1)
         root.addWidget(self.summaryCard)
@@ -253,6 +308,21 @@ class ReviewOverlay(PanelOverlay):
         self.textEdit.setFixedHeight(84)
         self.textEdit.textChanged.connect(self.on_text_changed)
         form.addWidget(self.textEdit)
+        photo_row = QHBoxLayout()
+        self.photoPreview = QLabel('Фото необязательно')
+        self.photoPreview.setFixedSize(110, 64)
+        self.photoPreview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.photoButton = QPushButton('Добавить фото')
+        self.photoButton.setStyleSheet(CANCEL_BTN)
+        self.photoButton.clicked.connect(self.choose_photo)
+        self.removePhotoButton = QPushButton('Убрать фото')
+        self.removePhotoButton.setStyleSheet(CANCEL_BTN)
+        self.removePhotoButton.clicked.connect(self.remove_photo)
+        photo_row.addWidget(self.photoPreview)
+        photo_row.addWidget(self.photoButton)
+        photo_row.addWidget(self.removePhotoButton)
+        photo_row.addStretch()
+        form.addLayout(photo_row)
 
         bottom = QHBoxLayout()
         self.errorLabel = QLabel()
@@ -277,6 +347,53 @@ class ReviewOverlay(PanelOverlay):
 
         root.addWidget(self.formCard)
 
+    def choose_photo(self):
+        filename, _ = QFileDialog.getOpenFileName(self, 'Фото к отзыву', '',
+            'Изображения (*.png *.jpg *.jpeg *.webp *.bmp)')
+        if filename:
+            self.attach_photo(filename)
+
+    def attach_photo(self, filename):
+        try:
+            valid_user(self.user)
+            path = Path(filename)
+            if path.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp', '.bmp'):
+                raise ValueError('выберите изображение PNG, JPG, WEBP или BMP')
+            if not path.is_file():
+                raise ValueError('файл не найден')
+            if path.stat().st_size > 8 * 1024 * 1024:
+                raise ValueError('фотография должна быть не больше 8 МБ')
+            reader = QImageReader(str(path))
+            size = reader.size()
+            if size.width() <= 0 or size.height() <= 0 or size.width() * size.height() > 20000000:
+                raise ValueError('неверное изображение или размер больше 20 миллионов пикселей')
+            data = path.read_bytes()
+            if len(data) > 8 * 1024 * 1024:
+                raise ValueError('фотография должна быть не больше 8 МБ')
+            pixmap = QPixmap()
+            if not pixmap.loadFromData(data):
+                raise ValueError('файл повреждён или не является изображением')
+            # Снимок байтов в памяти: удаление исходного файла не ломает отзыв.
+            self.photo_data = data
+            self.update_photo_preview()
+            self.errorLabel.setText('')
+        except DATA_ERRORS as error:
+            self.show_error('Не удалось добавить фото: ' + str(error))
+
+    def update_photo_preview(self):
+        self.photoPreview.clear()
+        if self.photo_data:
+            pixmap = QPixmap()
+            if pixmap.loadFromData(self.photo_data):
+                self.photoPreview.setPixmap(pixmap.scaled(110, 64, Qt.AspectRatioMode.KeepAspectRatio,
+                                                          Qt.TransformationMode.SmoothTransformation))
+                return
+        self.photoPreview.setText('Фото необязательно')
+
+    def remove_photo(self):
+        self.photo_data = None
+        self.update_photo_preview()
+
     # ---------- карточка одного отзыва ----------
     def make_review_card(self, review, is_mine):
         author = test_data.find_by_id(test_data.USERS, review['user_id'])
@@ -296,6 +413,7 @@ class ReviewOverlay(PanelOverlay):
         initial.setStyleSheet('background-color:#EFF6FF;border:1px solid #C4D1E1;border-radius:19px;'
                               'color:#2E659C;font-size:16px;font-weight:800;')
         title = QLabel(name)
+        title.setTextFormat(Qt.TextFormat.PlainText)
         title.setStyleSheet('color:#2E659C;font-size:15px;font-weight:800;')
         names = QVBoxLayout()
         names.setSpacing(0)
@@ -311,12 +429,22 @@ class ReviewOverlay(PanelOverlay):
         top.addWidget(rating, alignment=Qt.AlignmentFlag.AlignTop)
 
         text = QLabel(review['text'])
+        text.setTextFormat(Qt.TextFormat.PlainText)
         text.setWordWrap(True)
         text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         text.setStyleSheet('color:#3A4A5C;font-size:14px;')
 
         layout.addLayout(top)
         layout.addWidget(text)
+        if review.get('photo_data'):
+            picture = QLabel()
+            pixmap = QPixmap()
+            if pixmap.loadFromData(review['photo_data']):
+                picture.setPixmap(pixmap.scaled(320, 160, Qt.AspectRatioMode.KeepAspectRatio,
+                                                Qt.TransformationMode.SmoothTransformation))
+            else:
+                picture.setText('Фото недоступно')
+            layout.addWidget(picture)
 
         # свой отзыв можно изменить или удалить (пока правим - кнопки прячем)
         if is_mine and not self.editing:
@@ -361,10 +489,11 @@ class ReviewOverlay(PanelOverlay):
     def my_review(self):
         if not self.can_write:
             return None
-        return test_data.find_user_review(self.shelter_id, self.user['id'])
+        return next((r for r in review_rows() if r['shelter_id'] == self.shelter_id and r['user_id'] == self.user.get('id')), None)
 
     def load_reviews(self):
-        shelter = test_data.find_by_id(test_data.USERS, self.shelter_id)
+        shelter = record(test_data.USERS, self.shelter_id)
+        review_rows()
         self.clear_list()
         if shelter is None or shelter['role'] != 'shelter':
             self.shelterLabel.setText('Приют не найден')
@@ -449,6 +578,7 @@ class ReviewOverlay(PanelOverlay):
 
     def reset_form(self):
         self.textEdit.clear()
+        self.remove_photo()
         self.set_rating(0)
         self.errorLabel.setText('')
 
@@ -457,6 +587,9 @@ class ReviewOverlay(PanelOverlay):
             button.setText('★' if n <= value else '☆')
 
     def set_rating(self, value):
+        if type(value) is not int or value not in range(6):
+            self.show_error('оценка должна быть от 1 до 5')
+            return
         self.rating = value
         self.show_stars(value)
         self.hintLabel.setText(RATING_HINTS[value] if value else 'Поставьте оценку')
@@ -473,6 +606,7 @@ class ReviewOverlay(PanelOverlay):
 
     def show_error(self, text):
         self.errorLabel.setText('Ошибка: ' + text)
+        show_validation_popup(self, text)
 
     def show_toast(self, text):
         self.toast.setText(text)
@@ -485,10 +619,13 @@ class ReviewOverlay(PanelOverlay):
         if mine is None:
             return
         self.editing = True
+        self.editing_id = mine['id']
         self.confirming = False
         self.reset_form()
         self.set_rating(mine['rating'])
         self.textEdit.setPlainText(mine['text'])
+        self.photo_data = mine.get('photo_data')
+        self.update_photo_preview()
         self.refresh_form()
         self.load_reviews()
         self.textEdit.setFocus()
@@ -496,6 +633,7 @@ class ReviewOverlay(PanelOverlay):
 
     def cancel_edit(self):
         self.editing = False
+        self.editing_id = None
         self.reset_form()
         self.refresh_form()
         self.load_reviews()
@@ -514,8 +652,9 @@ class ReviewOverlay(PanelOverlay):
         self.confirming = False
         try:
             if mine is not None:
-                test_data.delete_review(mine['id'])
-        except ValueError as error:
+                valid_user(self.user)
+                review_rows().remove(mine)
+        except DATA_ERRORS as error:
             self.show_toast('Ошибка: ' + str(error))
         else:
             self.show_toast('Отзыв удалён')
@@ -526,13 +665,15 @@ class ReviewOverlay(PanelOverlay):
     # ---------- отправка ----------
     def send(self):
         try:
+            valid_user(self.user)
+            review_rows()
             if not self.can_write:
                 raise ValueError('отзыв может оставить только пользователь')
-            if self.rating == 0:
+            if type(self.rating) is not int or self.rating not in range(1, 6):
                 raise ValueError('поставьте оценку')
             text = self.textEdit.toPlainText().strip()
-            if not text:
-                raise ValueError('напишите текст отзыва')
+            if not text or not any(c.isalnum() for c in text):
+                raise ValueError('напишите содержательный текст отзыва')
             if len(text) > MAX_TEXT:
                 raise ValueError(f'не больше {MAX_TEXT} символов (сейчас {len(text)})')
             shelter = test_data.find_by_id(test_data.USERS, self.shelter_id)
@@ -540,14 +681,21 @@ class ReviewOverlay(PanelOverlay):
                 raise ValueError('приют не найден')
 
             mine = self.my_review()
-            if self.editing and mine is not None:
-                test_data.update_review(mine['id'], self.rating, text)
+            if self.editing:
+                if mine is None or mine['id'] != self.editing_id:
+                    raise ValueError('отзыв уже удалён или изменился; отмените редактирование')
+                mine.update(rating=self.rating, text=text, photo_data=self.photo_data)
                 message = 'Отзыв обновлён'
             else:
                 # если отзыв уже есть, add_review выбросит ValueError - второго отзыва не будет
-                test_data.add_review(self.shelter_id, self.user['id'], self.rating, text)
+                if mine is not None:
+                    raise ValueError('вы уже оставили отзыв; используйте кнопку «Изменить»')
+                rows = review_rows()
+                rows.append({'id': max((r['id'] for r in rows), default=0) + 1,
+                             'shelter_id': self.shelter_id, 'user_id': self.user['id'],
+                             'rating': self.rating, 'text': text, 'photo_data': self.photo_data})
                 message = 'Спасибо за отзыв!'
-        except ValueError as error:
+        except DATA_ERRORS as error:
             self.show_error(str(error))
             return
 
@@ -558,6 +706,11 @@ class ReviewOverlay(PanelOverlay):
         self.load_reviews()
         self.show_toast(message)
         self.scroll.verticalScrollBar().setValue(0)
+
+
+for _method in ('load_reviews', 'refresh_form', 'start_edit', 'cancel_edit',
+                'ask_delete', 'cancel_delete', 'delete_mine'):
+    setattr(ReviewOverlay, _method, guarded(getattr(ReviewOverlay, _method)))
 
 
 if __name__ == '__main__':
