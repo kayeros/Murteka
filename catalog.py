@@ -316,9 +316,16 @@ class CatalogWindow(QMainWindow):
         show_form(self, PetCardWindow(self.user, None), 'НОВЫЙ ПИТОМЕЦ', max_size=(600, 720),
                   fit_content=True, on_closed=self.load_pets)
 
+    def check_pet_free(self, pet_id):
+        """Заявку можно подать только на свободного питомца: проверяем до открытия формы."""
+        pet = next((p for p in test_data.PETS if p.get('id') == pet_id), None)
+        if pet is not None and pet.get('status') != 'свободен':
+            raise ValueError(f"{pet['name']} сейчас {pet['status']}, заявку подать нельзя")
+
     def open_rental(self):
         try:
             pet_id = self.get_selected_pet_id()
+            self.check_pet_free(pet_id)
             show_form(self, RentalWindow(self.user, pet_id), 'ЗАЯВКА НА ОПЕКУ', max_size=(560, 760), fit_content=True)
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))
@@ -326,6 +333,7 @@ class CatalogWindow(QMainWindow):
     def open_adoption(self):
         try:
             pet_id = self.get_selected_pet_id()
+            self.check_pet_free(pet_id)
             show_form(self, AdoptionWindow(self.user, pet_id), 'ЗАЯВКА НА УСЫНОВЛЕНИЕ', max_size=(560, 760), fit_content=True)
         except ValueError as error:
             self.statusbar.showMessage('Ошибка: ' + str(error))

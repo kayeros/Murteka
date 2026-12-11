@@ -70,7 +70,14 @@ class AdoptionWindow(QWidget):
             'QLabel#petLabel{font-size:23px;font-weight:bold;color:#2E659C;}'
             'QLabel#errorLabel{color:#D95C45;font-weight:bold;}'
             'QScrollArea#scrollArea{border:0;background:transparent;}'
-            'QPushButton#backBtn{background:white;color:#2E659C;border:1px solid #C4D1E1;}')
+            'QPushButton#backBtn{background:white;color:#2E659C;border:1px solid #C4D1E1;}'
+            # у отмеченного пункта должна быть видна галочка, а недоступный пункт выглядит серым
+            'QCheckBox::indicator{width:20px;height:20px;border:2px solid #C4D1E1;border-radius:6px;'
+            'background:#FFFFFF;}'
+            'QCheckBox::indicator:hover{border-color:#2E659C;}'
+            'QCheckBox::indicator:checked{background:#2E659C;border:2px solid #2E659C;'
+            f"image:url({(ROOT / 'icon-check-white.png').as_posix()});}}"
+            'QCheckBox::indicator:disabled{background:#EEF2F7;border:2px solid #D5DDE8;}')
         self.errorLabel.setTextFormat(Qt.TextFormat.PlainText)
         self.petLabel.setTextFormat(Qt.TextFormat.PlainText)
         self.photoLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -100,8 +107,10 @@ class AdoptionWindow(QWidget):
         self.contractCheck = QCheckBox('Понимаю: заявка предварительная, передача оформляется отдельно с приютом')
         self.consentBtn = QPushButton('Открыть отдельное согласие на обработку данных')
         self.consentBtn.clicked.connect(self.show_consent)
-        self.consentCheck = QCheckBox('Даю отдельное согласие на обработку данных из анкеты')
+        self.consentCheck = QCheckBox('Даю отдельное согласие на обработку данных из анкеты '
+                                      '(станет доступно после прочтения согласия выше)')
         self.consentCheck.setEnabled(False)
+        self.consentCheck.setToolTip('Сначала откройте «Согласие на обработку данных» и прочитайте его')
         for widget in (self.permissionCheck, self.careCheck, self.contractCheck, self.consentBtn, self.consentCheck):
             self.verticalLayout.insertWidget(self.verticalLayout.indexOf(self.sendBtn), widget)
         note = QLabel('Учебная демонстрация: используйте вымышленные данные.\n'
@@ -128,6 +137,8 @@ class AdoptionWindow(QWidget):
             caption.setWordWrap(True)
             caption.setTextFormat(Qt.TextFormat.PlainText)
             caption.setBuddy(checkbox)
+            if checkbox is self.consentCheck:
+                self.consentCaption = caption
             row = QHBoxLayout()
             row.addWidget(checkbox)
             row.addWidget(caption, 1)
@@ -213,11 +224,15 @@ class AdoptionWindow(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.consent_read = True
             self.consentCheck.setEnabled(True)
+            self.consentCheck.setToolTip('')
+            self.consentCaption.setText('Даю отдельное согласие на обработку данных из анкеты')
 
     def notify(self, text, success=False):
         self.errorLabel.setStyleSheet('color:#1F7A6F;' if success else 'color:#D95C45;')
         self.errorLabel.setText(('Готово: ' if success else 'Ошибка: ') + text)
-        if not success:
+        # Окно-предупреждение модальное: пока форма ещё не показана (ошибка при открытии),
+        # оно «приклеивается» к невидимому окну и блокирует всё приложение. Тогда хватает надписи.
+        if not success and self.isVisible():
             show_validation_popup(self, text)
 
     def require(self, condition, message, widget):

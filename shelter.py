@@ -187,12 +187,6 @@ class ShelterWindow(QMainWindow):
     def fix_user_layout(self):
         """В user_profile.ui всё стоит на жёстких координатах (окно не растягивается, вкладка с таблицей
         обрезается снизу). Здесь вешаем нормальные layout'ы, чтобы всё подстраивалось под размер окна."""
-        # 1) весь интерфейс (сайдбар + контент) занимает всё окно
-        root = self.horizontalLayout_2.parentWidget()
-        outer = QVBoxLayout(self.centralwidget)
-        outer.setContentsMargins(6, 6, 6, 6)
-        outer.addWidget(root)
-
         # 2) страницы вкладок: содержимое растягивается вместе со вкладкой
         for page, table in ((self.newRequests, self.requestsTable), (self.checkedRequests, self.historyTable)):
             box = QVBoxLayout(page)
@@ -387,16 +381,50 @@ class ShelterWindow(QMainWindow):
         self.changeLogoBtn.clicked.connect(self.change_user_photo)
 
     # ---- показ данных ----
+    CONTENT_MAX_WIDTH = 1500  # на очень широких экранах контент не растягивается бесконечно
+
     def fit_to_window(self):
-        """Содержимое подстраивается под высоту окна, чтобы низ не обрезался"""
-        from PyQt6.QtWidgets import QVBoxLayout
-        self.centralwidget.setMinimumSize(1000, 0)
-        self.sidebarFrame.setMinimumSize(260, 0)
+        """Окно подстраивается под любой размер экрана.
+
+        В .ui всё стоит на жёстких размерах (окно Fixed, меню 260x770, корневой блок 1151x772),
+        поэтому на весь экран интерфейс оставался маленьким в левом верхнем углу.
+        Здесь корневая раскладка собирается заново: меню слева на всю высоту,
+        контент справа забирает всё свободное место."""
+        expanding = QSizePolicy.Policy.Expanding
+        big = 16777215
+
+        # 1) убираем «Fixed» с самого окна и жёсткие размеры
+        self.setSizePolicy(expanding, expanding)
+        self.setMaximumSize(big, big)
+        self.centralwidget.setSizePolicy(expanding, expanding)
+        self.centralwidget.setMinimumSize(1000, 600)
+        self.centralwidget.setMaximumSize(big, big)
+
+        # 2) меню: фиксированная ширина, высота - сколько есть
+        self.sidebarFrame.setFixedWidth(260)
+        self.sidebarFrame.setMinimumHeight(220)
+        self.sidebarFrame.setMaximumHeight(big)
+        self.sidebarFrame.setSizePolicy(QSizePolicy.Policy.Fixed, expanding)
+
+        # 3) контент: занимает всё остальное
+        self.contentWidget.setMinimumSize(0, 0)
+        self.contentWidget.setMaximumSize(self.CONTENT_MAX_WIDTH, big)
+        self.contentWidget.setSizePolicy(expanding, expanding)
         self.tabWidget.setMinimumHeight(220)
-        self.tabWidget.setMaximumHeight(16777215)
-        outer = QVBoxLayout(self.centralwidget)
-        outer.setContentsMargins(3, 7, 9, 4)
-        outer.addWidget(self.horizontalLayout_2.parentWidget())
+        self.tabWidget.setMaximumHeight(big)
+        self.tabWidget.setSizePolicy(expanding, expanding)
+
+        # 4) новая корневая раскладка вместо блока с геометрией из .ui
+        old_root = self.horizontalLayout_2.parentWidget()
+        self.horizontalLayout_2.removeWidget(self.sidebarFrame)
+        self.horizontalLayout_2.removeWidget(self.contentWidget)
+        old_root.hide()
+        outer = QHBoxLayout(self.centralwidget)
+        outer.setContentsMargins(6, 6, 6, 6)
+        outer.setSpacing(6)
+        outer.addWidget(self.sidebarFrame)
+        outer.addWidget(self.contentWidget, 1)
+        outer.addStretch(0)  # если экран шире предела - свободное место справа, а не растянутые карточки
 
     @staticmethod
     def link_text(url, text):
