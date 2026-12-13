@@ -1,0 +1,433 @@
+"""Личная переписка участников одной локальной базы."""
+from datetime import datetime
+
+
+
+from PyQt6.QtCore import Qt, QSize, QTimer
+from PyQt6.QtGui import QPainter, QPen, QColor
+from PyQt6.QtWidgets import (QWidget, QLabel, QPushButton, QLineEdit,
+                             QHBoxLayout, QVBoxLayout, QListWidget, QListWidgetItem,
+                             QScrollArea, QFrame, QSizePolicy, QTextBrowser)
+
+import test_data as data
+from request_events import events_for
+from overlay import show_form
+
+
+def contacts(user):
+    if user.get('role') not in ('user', 'shelter'):
+        return {}
+    uid = user['id']
+    shelter = user['role'] == 'shelter'
+    owners = {p['id']: p['shelter_id'] for p in data.PETS}
+    allowed = set()
+    for req in data.RENTALS + data.ADOPTIONS:
+        owner = owners.get(req['pet_id'])
+        if shelter and owner == uid:
+            allowed.add(req['user_id'])
+        elif not shelter and req['user_id'] == uid:
+            allowed.add(owner)
+    return {p['id']: p for p in data.USERS if p['id'] != uid and (
+        (p['role'] == 'shelter' and (shelter or p['id'] in allowed)) or
+        (p['role'] == 'user' and shelter and p['id'] in allowed))}
+
+
+def can_chat(user, peer):
+    return peer in contacts(user)
+
+
+def threads(user):
+    result = {key: [] for key in contacts(user)}
+    uid = user.get('id')
+    for msg in data.MESSAGES:
+        if msg['sender_id'] == uid:
+            peer = msg['recipient_id']
+        elif msg['recipient_id'] == uid:
+            peer = msg['sender_id']
+        else:
+            continue
+        if peer in result:
+            result[peer].append(msg)
+    return result
+
+
+SUPPORT = 'support'
+
+
+def participants(user):
+    peers = contacts(user)
+    if any(row['user_id'] == user['id'] for row in data.COMPLAINTS):
+        peers[SUPPORT] = dict(name='Муртека', role='system', photo='images/logo.png')
+    return peers
+
+
+def unread_count(peer, history):
+    return sum(m['fresh'] if m.get('system') else
+               m['sender_id'] == peer and not m.get('read_at') for m in history)
+
+
+def dialog_threads(user):
+    result = threads(user)
+    for event in events_for(user):
+        if event['peer'] in result:
+            result[event['peer']].append(event)
+    seen = set(user.get('seen_notices', []))
+    for row in data.COMPLAINTS:
+        if row['user_id'] != user.get('id'):
+            continue
+        status = row.get('status', 'Новая')
+        key = f"жалоба-{row['id']}-{status}"
+        reply = row.get('reply', '')
+        result.setdefault(SUPPORT, []).append(dict(
+            system=True, title=f"Жалоба №{row['id']}", key=key, notify=True,
+            body=status + (' — ' + reply if reply else ''), fresh=key not in seen,
+            sent_at=row.get('submitted_on') or ''))
+    for history in result.values():
+        history.sort(key=lambda msg: (msg['sent_at'], bool(msg.get('system'))))
+    return result
+
+
+def unread(user):
+    for peer, history in threads(user).items():
+        incoming = [m for m in history if m['sender_id'] == peer and not m.get('read_at')]
+        if incoming:
+            yield peer, incoming
+
+
+def now():
+    return datetime.now().isoformat()
+
+
+def send_message(user, peer, body):
+    if not can_chat(user, peer):
+        raise ValueError('Переписка недоступна')
+    body = body.strip()
+    if not 1 <= len(body) <= 2000:
+        raise ValueError('Введите сообщение длиной до 2000 символов')
+    message = dict(id=data.next_id(data.MESSAGES), sender_id=user['id'],
+                   recipient_id=peer, body=body, sent_at=now())
+    data.MESSAGES.append(message)
+    return message
+
+
+def open_chat(window, peer=None):
+    if window.user['role'] == 'guest' or (peer is not None and not can_chat(window.user, peer)):
+        return
+    host = window.window()
+    if not hasattr(host, 'chat_drafts'):
+        host.chat_drafts = {}
+    chat = ChatPanel(window, host.chat_drafts)
+    panel = show_form(window, chat, 'Чат', max_size=(880, 610))
+    panel.closed.connect(chat.save_draft)
+    if peer is None:
+        chats = dialog_threads(window.user)
+        active = [k for k, rows in chats.items() if rows]
+        if active:
+            peer = max(active, key=lambda k: (bool(unread_count(k, chats[k])), chats[k][-1]['sent_at']))
+    chat.choose(peer)
+
+
+class Receipt(QLabel):
+    def __init__(self, stamp, read):
+        super().__init__(stamp.strftime('%H:%M'))
+        self.setObjectName('preview')
+        self.read = read
+        if read is not None:
+            self.setContentsMargins(0, 0, 21, 0)
+            self.setToolTip('Прочитано' if read else 'Отправлено')
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.read is None:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor('#2E659C' if self.read else '#708AA5'), 1.6))
+        x, y = self.width() - 17, self.height() // 2
+        painter.drawLine(x, y, x+3, y+3)
+        painter.drawLine(x+3, y+3, x+10, y-4)
+        if self.read:
+            painter.drawLine(x+7, y+2, x+9, y+3)
+            painter.drawLine(x+9, y+3, x+16, y-4)
+        painter.end()
+
+
+class Preview(QLabel):
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(self.full, Qt.TextElideMode.ElideRight,
+                                                   self.contentsRect().width()))
+
+
+def label(text, name):
+    widget = QLabel() if name == 'hint' else Preview()
+    widget.full = text
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+    widget.setText(text)
+    widget.setObjectName(name)
+    widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    return widget
+
+
+def avatar(person, size):
+    from shelters_cat import shelter_logo
+    photo = QLabel()
+    photo.setObjectName('avatar')
+    photo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    photo.setFixedSize(size, size)
+    pix = shelter_logo(person, size) if person.get('photo') else None
+    if pix:
+        photo.setPixmap(pix)
+    else:
+        photo.setText(person['name'][:1].upper())
+    return photo
+
+
+class ChatPanel(QWidget):
+    embed_without_scroll = True
+
+    def __init__(self, window, drafts):
+        super().__init__()
+        self.user = window.user
+        self.refresh_chat = window.refresh_chat
+        self.ui_scale = 1
+        self.peer = None
+        self.drafts = drafts
+        self.setObjectName('chat')
+        columns = QHBoxLayout(self)
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(12)
+        left = QVBoxLayout()
+        columns.addLayout(left, 2)
+        self.searchEdit = QLineEdit()
+        self.searchEdit.setPlaceholderText('Поиск диалогов')
+        self.searchEdit.setClearButtonEnabled(True)
+        left.addWidget(self.searchEdit)
+        self.people = QListWidget()
+        self.people.setObjectName('people')
+        self.people.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        left.addWidget(self.people, 1)
+        panel = QFrame()
+        panel.setObjectName('conversation')
+        columns.addWidget(panel, 4)
+        right = QVBoxLayout(panel)
+        right.setContentsMargins(14, 14, 14, 14)
+        self.person = QHBoxLayout()
+        right.addLayout(self.person)
+        self.empty = label('', 'hint')
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.setWordWrap(True)
+        right.addWidget(self.empty, 1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.verticalScrollBar().rangeChanged.connect(self.follow_latest)
+        self.follow = True
+        self.scroll.verticalScrollBar().valueChanged.connect(self.track_scroll)
+        self.scroll.viewport().installEventFilter(self)
+        self.bubbles = []
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        right.addWidget(self.scroll, 1)
+        line = QHBoxLayout()
+        right.addLayout(line)
+        self.entry = QLineEdit()
+        self.entry.setPlaceholderText('Напишите сообщение')
+        self.entry.setMaxLength(2000)
+        self.sendBtn = QPushButton('Отправить')
+        line.addWidget(self.entry, 1)
+        line.addWidget(self.sendBtn)
+        self.entry.returnPressed.connect(self.send)
+        self.sendBtn.clicked.connect(self.send)
+        self.entry.textChanged.connect(lambda text: self.sendBtn.setEnabled(bool(text.strip())))
+        self.searchEdit.textChanged.connect(self.fill)
+        self.people.currentItemChanged.connect(self.select_contact)
+
+    def select_contact(self, item, previous):
+        if item:
+            self.choose(item.data(Qt.ItemDataRole.UserRole))
+
+    def fill(self):
+        people = participants(self.user)
+        chats = dialog_threads(self.user)
+        term = self.searchEdit.text().casefold().strip()
+        self.people.blockSignals(True)
+        self.people.clear()
+        for key in sorted(chats, key=lambda k: chats[k][-1]['sent_at'] if chats[k] else '', reverse=True):
+            person, history = people[key], chats[key]
+            if term not in person['name'].casefold():
+                continue
+            count = unread_count(key, history)
+            last = history[-1] if history else None
+            item = QListWidgetItem(self.people)
+            item.setData(Qt.ItemDataRole.UserRole, key)
+            item.setToolTip(person['name'])
+            item.setSizeHint(QSize(0, round(76*self.ui_scale)))
+            row = QWidget()
+            row.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(8, 4, 8, 4)
+            layout.addWidget(avatar(person, round(36*self.ui_scale)))
+            info = QVBoxLayout()
+            info.setSpacing(2)
+            layout.addLayout(info, 1)
+            title = person['name']
+            if person['role'] == 'shelter':
+                title = title.removeprefix('Приют ').strip('«» ')
+            info.addWidget(label(title, 'contactName'))
+            preview = last['body'] if last else 'Начать диалог'
+            if last and last.get('system'):
+                preview = last['title'] + ' · ' + preview
+            if last and last.get('sender_id') == self.user['id']:
+                preview = 'Вы · ' + preview
+            info.addWidget(label(preview, 'preview'))
+            if last and (last['sent_at'] or count):
+                meta = QVBoxLayout()
+                layout.addLayout(meta)
+                stamp = datetime.fromisoformat(last['sent_at']) if last['sent_at'] else None
+                when = '%H:%M' if stamp and stamp.date() == datetime.now().date() and 'T' in last['sent_at'] else '%d.%m'
+                clock = QLabel(stamp.strftime(when) if stamp else '')
+                clock.setObjectName('preview')
+                meta.addWidget(clock)
+                if count:
+                    counter = QLabel(str(count))
+                    counter.setObjectName('counter')
+                    meta.addWidget(counter, alignment=Qt.AlignmentFlag.AlignRight)
+            self.people.setItemWidget(item, row)
+            if key == self.peer:
+                self.people.setCurrentItem(item)
+        self.people.blockSignals(False)
+
+    def save_draft(self):
+        if self.peer is not None and self.peer != SUPPORT:
+            self.drafts[self.peer] = self.entry.text()
+
+    def choose(self, peer):
+        self.save_draft()
+        person = participants(self.user).get(peer)
+        self.peer = peer if person else None
+        while self.person.count():
+            self.person.takeAt(0).widget().deleteLater()
+        history = dialog_threads(self.user).get(self.peer, [])
+        if person:
+            self.person.addWidget(avatar(person, 42))
+            self.person.addWidget(label(person['name'], 'chatName'), 1)
+            seen = set(self.user.get('seen_notices', []))
+            for msg in history:
+                if msg.get('system'):
+                    if msg['notify']:
+                        seen.add(msg['key'])
+                elif msg['sender_id'] == peer and not msg.get('read_at'):
+                    msg['read_at'] = now()
+            self.user['seen_notices'] = sorted(seen)
+        self.refresh_chat()
+        self.fill()
+        self.entry.setText(self.drafts.get(self.peer, ''))
+        self.entry.setVisible(bool(person) and peer != SUPPORT)
+        self.sendBtn.setVisible(bool(person) and peer != SUPPORT)
+        self.sendBtn.setEnabled(bool(self.entry.text().strip()))
+        self.empty.setVisible(not history)
+        self.scroll.setVisible(bool(history))
+        self.empty.setText('Напишите первое сообщение' if person else
+                           'Выберите собеседника слева' if self.people.count() else
+                           'После подачи заявки здесь можно будет написать приюту')
+        if person and peer != SUPPORT:
+            self.entry.setFocus()
+        body = QWidget()
+        feed = QVBoxLayout(body)
+        feed.setContentsMargins(5, 10, 10, 10)
+        feed.addStretch()
+        self.bubbles = []
+        self.day = None
+        self.feed = feed
+        for msg in history:
+            self.append_message(msg)
+        self.follow = True
+        self.scroll.setWidget(body)
+        self.fit_bubbles()
+        QTimer.singleShot(0, self.bottom)
+
+    def append_message(self, msg):
+        stamp = datetime.fromisoformat(msg['sent_at']) if msg['sent_at'] else None
+        if stamp and self.day != stamp.date():
+            self.day = stamp.date()
+            date_label = QLabel(self.day.strftime('%d.%m.%Y'))
+            date_label.setObjectName('preview')
+            self.feed.addWidget(date_label, alignment=Qt.AlignmentFlag.AlignCenter)
+        if msg.get('system'):
+            time = stamp.strftime(' · %H:%M') if 'T' in msg['sent_at'] else ''
+            title = QLabel()
+            title.setTextFormat(Qt.TextFormat.PlainText)
+            title.setText('Муртека · ' + msg['title'] + time)
+            title.setObjectName('eventTitle')
+            title.setWordWrap(True)
+            title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.feed.addWidget(title)
+            body = QLabel()
+            body.setTextFormat(Qt.TextFormat.PlainText)
+            body.setText(msg['body'])
+            body.setObjectName('eventBody')
+            body.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            body.setWordWrap(True)
+            self.feed.addWidget(body)
+            return
+        own = msg['sender_id'] == self.user['id']
+        align = Qt.AlignmentFlag.AlignRight if own else Qt.AlignmentFlag.AlignLeft
+        bubble = QTextBrowser()
+        bubble.setFrameShape(QFrame.Shape.NoFrame)
+        bubble.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        bubble.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        bubble.setObjectName('sent' if own else 'received')
+        bubble.setPlainText(msg['body'])
+        bubble.document().setDocumentMargin(0)
+        self.bubbles.append(bubble)
+        self.feed.addWidget(bubble, alignment=align)
+        clock = Receipt(stamp, bool(msg.get('read_at')) if own else None)
+        self.feed.addWidget(clock, alignment=align)
+
+    def eventFilter(self, obj, event):
+        if event.type() == event.Type.Resize and obj is self.scroll.viewport():
+            self.fit_bubbles()
+        return super().eventFilter(obj, event)
+
+    def fit_bubbles(self, start=0):
+        limit = max(120, int(self.scroll.viewport().width() * .78))
+        for bubble in self.bubbles[start:]:
+            bubble.ensurePolished()
+            doc = bubble.document()
+            pad_x = 2 * round(14 * self.ui_scale)
+            pad_y = 2 * round(10 * self.ui_scale)
+            doc.setTextWidth(limit - pad_x)
+            width = min(limit, int(doc.idealWidth()) + pad_x + 2)
+            doc.setTextWidth(width - pad_x)
+            bubble.setFixedSize(width, int(doc.size().height()) + pad_y + 2)
+
+    def track_scroll(self, value):
+        self.follow = value == self.scroll.verticalScrollBar().maximum()
+
+    def follow_latest(self, minimum, maximum):
+        if self.follow:
+            self.scroll.verticalScrollBar().setValue(maximum)
+
+    def bottom(self):
+        bar = self.scroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def send(self):
+        if self.peer is None or not self.entry.text().strip():
+            return
+        try:
+            message = send_message(self.user, self.peer, self.entry.text())
+        except ValueError as error:
+            self.empty.setText(str(error))
+            self.empty.show()
+            return
+        self.entry.clear()
+        self.searchEdit.clear()
+        self.follow = True
+        self.empty.hide()
+        self.scroll.show()
+        self.append_message(message)
+        self.fit_bubbles(-1)
+        self.fill()
+        self.entry.setFocus()
+        QTimer.singleShot(0, self.bottom)
