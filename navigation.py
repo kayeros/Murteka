@@ -3,6 +3,7 @@
 Подключение: в __init__ окна после загрузки .ui вызвать setup_navigation(self).
 Окну нужен атрибут self.user (задаётся ДО вызова setup_navigation).
 """
+import online
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QStackedWidget, QApplication, QPushButton, QLabel, QHBoxLayout, QVBoxLayout, QWidget
 
@@ -347,6 +348,13 @@ def logout(window):
     """Выход: закрывает все окна и открывает окно входа."""
     from login import LoginWindow
 
+    if online.session:
+        try:
+            online.session.logout()
+        except (OSError,ValueError) as exc:
+            from PyQt6.QtWidgets import QMessageBox
+            QMessageBox.warning(window, 'Не удалось выйти', str(exc))
+            return
     login_window = LoginWindow()
     show_centered(login_window, window)
     _keep(login_window)

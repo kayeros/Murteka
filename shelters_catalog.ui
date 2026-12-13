@@ -23,7 +23,7 @@
    </size>
   </property>
   <property name="windowTitle">
-   <string>Каталог</string>
+   <string>Муртека · О приютах</string>
   </property>
   <property name="layoutDirection">
    <enum>Qt::LeftToRight</enum>

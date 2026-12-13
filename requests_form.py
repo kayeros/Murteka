@@ -70,7 +70,7 @@ class RequestFormWindow(QWidget):
         self.applicant = test_data.find_by_id(test_data.USERS, self.request['user_id'])
 
         self.is_valid = True
-        self.setWindowTitle("Муртека: Заявка")
+        self.setWindowTitle("Муртека · Заявка")
         self.fill_data()
         self.setup_buttons()
 

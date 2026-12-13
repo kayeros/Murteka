@@ -216,7 +216,7 @@ class ApplicationsWindow(QMainWindow):
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 item.setToolTip(value)
-                if col == 1 or (col == 4 and not self.shelter and value != '-'):
+                if col == 1 or (col == 4 and value != "—"):
                     item.setText('')
                     item.setData(Qt.ItemDataRole.AccessibleTextRole, value)
                 self.table.setItem(row, col, item)
@@ -229,9 +229,8 @@ class ApplicationsWindow(QMainWindow):
             picture.setStyleSheet('background:transparent;')
             picture.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             self.table.setCellWidget(row, 0, picture)
-            if not self.shelter:
-                cell = CatalogWindow.make_shelter_cell(pet['shelter_id'])
-                cell.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            if person != '—':
+                cell = CatalogWindow.make_shelter_cell(r['user_id'] if self.shelter else pet['shelter_id'])
                 self.table.setCellWidget(row, 4, cell)
             summary = CatalogWindow.pet_summary(pet, self.ui_scale)
             summary.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)

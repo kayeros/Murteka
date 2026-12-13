@@ -110,7 +110,9 @@ class PanelOverlay(QWidget):
             super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
-        if hasattr(self, 'panel') and not self.panel.geometry().contains(event.position().toPoint()):
+        if getattr(self, 'profile', None) is not None:
+            event.accept()
+        elif hasattr(self, 'panel') and not self.panel.geometry().contains(event.position().toPoint()):
             self.close_panel()
         else:
             super().mousePressEvent(event)

@@ -259,37 +259,43 @@ class ChatPanel(QWidget):
             item = QListWidgetItem(self.people)
             item.setData(Qt.ItemDataRole.UserRole, key)
             item.setToolTip(person['name'])
-            item.setSizeHint(QSize(0, round(76*self.ui_scale)))
+            size = round(40 * self.ui_scale)
+            item.setSizeHint(QSize(0, size + round(18 * self.ui_scale)))
             row = QWidget()
             row.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             layout = QHBoxLayout(row)
-            layout.setContentsMargins(8, 4, 8, 4)
-            layout.addWidget(avatar(person, round(36*self.ui_scale)))
-            info = QVBoxLayout()
-            info.setSpacing(2)
-            layout.addLayout(info, 1)
+            layout.setContentsMargins(8, 0, 8, 0)
+            layout.setSpacing(round(9 * self.ui_scale))
+            layout.addWidget(avatar(person, size))
+            text = QWidget()
+            text.setFixedHeight(size)
+            layout.addWidget(text, 1)
+            info = QVBoxLayout(text)
+            info.setContentsMargins(0, 0, 0, 0)
+            info.setSpacing(0)
+            top, bottom = QHBoxLayout(), QHBoxLayout()
+            info.addLayout(top)
+            info.addLayout(bottom)
             title = person['name']
             if person['role'] == 'shelter':
                 title = title.removeprefix('Приют ').strip('«» ')
-            info.addWidget(label(title, 'contactName'))
+            top.addWidget(label(title, 'contactName'), 1)
             preview = last['body'] if last else 'Начать диалог'
             if last and last.get('system'):
                 preview = last['title'] + ' · ' + preview
             if last and last.get('sender_id') == self.user['id']:
                 preview = 'Вы · ' + preview
-            info.addWidget(label(preview, 'preview'))
+            bottom.addWidget(label(' '.join(preview.splitlines()), 'preview'), 1)
             if last and (last['sent_at'] or count):
-                meta = QVBoxLayout()
-                layout.addLayout(meta)
                 stamp = datetime.fromisoformat(last['sent_at']) if last['sent_at'] else None
                 when = '%H:%M' if stamp and stamp.date() == datetime.now().date() and 'T' in last['sent_at'] else '%d.%m'
                 clock = QLabel(stamp.strftime(when) if stamp else '')
                 clock.setObjectName('preview')
-                meta.addWidget(clock)
+                top.addWidget(clock)
                 if count:
                     counter = QLabel(str(count))
                     counter.setObjectName('counter')
-                    meta.addWidget(counter, alignment=Qt.AlignmentFlag.AlignRight)
+                    bottom.addWidget(counter, alignment=Qt.AlignmentFlag.AlignRight)
             self.people.setItemWidget(item, row)
             if key == self.peer:
                 self.people.setCurrentItem(item)
@@ -307,8 +313,16 @@ class ChatPanel(QWidget):
             self.person.takeAt(0).widget().deleteLater()
         history = dialog_threads(self.user).get(self.peer, [])
         if person:
-            self.person.addWidget(avatar(person, 42))
-            self.person.addWidget(label(person['name'], 'chatName'), 1)
+            from public_profile import profile_links
+            picture = avatar(person, 42)
+            title = label(person['name'], 'chatName')
+            profile_links(person, picture, title)
+            self.person.addWidget(picture)
+            self.person.addWidget(title, 1)
+            if peer != SUPPORT:
+                profile = QPushButton('Профиль')
+                profile_links(person, profile)
+                self.person.addWidget(profile)
             seen = set(self.user.get('seen_notices', []))
             for msg in history:
                 if msg.get('system'):

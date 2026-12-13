@@ -437,6 +437,7 @@ class CatalogWindow(QMainWindow):
         self.resetBtn.setVisible(filtered)
         self.clearFavoritesBtn.setVisible(self.favorites.isChecked() and bool(favorites))
         self.btnCatalog.setChecked(not self.favorites.isChecked())
+        self.setWindowTitle('Муртека · Избранное' if self.favorites.isChecked() else 'Муртека · Главная')
         self.header.setText('Избранное' if self.favorites.isChecked() else 'Каталог питомцев')
         self.countLabel.setText(str(row))
         self.empty.setText('В избранном пока пусто. Добавьте питомца из его карточки.' if
@@ -537,6 +538,8 @@ class CatalogWindow(QMainWindow):
         name.setStyleSheet('color:#315C87;font-weight:600;')
         name.setWordWrap(True)
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        from public_profile import profile_links
+        profile_links(shelter, picture, name)
         box.addWidget(name)
         box.addStretch()
         return cell

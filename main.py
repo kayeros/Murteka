@@ -1,3 +1,4 @@
+import online
 import os
 import sys
 import sqlite3
@@ -21,7 +22,10 @@ def save_changes(exiting=False):
     autosave.stop()
     while True:
         try:
-            db.save()
+            if online.session:
+                online.session.flush()
+            else:
+                db.save()
             break
         except STORAGE_ERRORS as error:
             buttons = QMessageBox.StandardButton
@@ -44,23 +48,29 @@ if __name__ == '__main__':
     lock = QLockFile(str(db.DB_PATH) + '.lock')
     lock.setStaleLockTime(0)
     try:
-        db.DB_PATH.parent.mkdir(exist_ok=True)
-        if not lock.tryLock(0):
-            raise OSError('Муртека уже открыта или папка данных недоступна для записи.')
-        db.init()
+        if online.URL:
+            online.init()
+        else:
+            db.DB_PATH.parent.mkdir(exist_ok=True)
+            if not lock.tryLock(0):
+                raise OSError('Муртека уже открыта или папка данных недоступна для записи.')
+            db.init()
     except STORAGE_ERRORS as error:
         QMessageBox.critical(None, 'Не удалось открыть базу', str(error))
         sys.exit(1)
     # Все изменения данных (заявки, статусы, профили, отзывы) попадают в базу:
     # каждые 2 секунды и при закрытии программы. Если ничего не менялось, ничего не пишется.
     autosave = QTimer()
-    autosave.timeout.connect(save_changes)
+    autosave.timeout.connect(online.session.tick if online.session else save_changes)
     autosave.start(2000)
     app.aboutToQuit.connect(lambda: save_changes(exiting=True))
     load_fonts()  # шрифт Nunito для всех окон
     app.setWindowIcon(QIcon('images/logo.png'))
     ex = LoginWindow()
+    if online.session:
+        ex.setWindowTitle('Муртека · Вход')
     show_centered(ex)
     result = app.exec()
-    lock.unlock()
+    if lock.isLocked():
+        lock.unlock()
     sys.exit(result)

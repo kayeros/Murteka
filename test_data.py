@@ -133,6 +133,9 @@ def find_by_id(table, item_id):
 
 
 def next_id(table):
+    import online
+    if online.session:
+        return online.new_id()
     # Номер для новой записи: самый большой id + 1
     biggest = 0
     for row in table:

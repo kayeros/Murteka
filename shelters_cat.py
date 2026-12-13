@@ -148,7 +148,7 @@ class SheltersWindow(QMainWindow):
         self.shelterInfo.setWordWrap(True)
 
         self.user = user
-        self.setWindowTitle("Муртека: Приюты")
+        self.setWindowTitle("Муртека · О приютах")
         pixmap_logo = QPixmap('images/logo.png')
         self.icon.setPixmap(pixmap_logo)
         self.icon.setPixmap(pixmap_logo.scaled(

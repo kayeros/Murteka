@@ -1,3 +1,4 @@
+import online
 import sys
 import os
 import shutil
@@ -28,12 +29,12 @@ class ShelterWindow(QMainWindow):
             self.fit_to_window()
             # та же маска, что и в окнах регистрации и заявки: лишнего не введёшь
             self.phoneEdit.setInputMask('+7(000)000-00-00')
-            self.setWindowTitle("Муртека: Кабинет приюта")
+            self.setWindowTitle("Муртека · Кабинет приюта")
             self.load_shelter_data()
         else:
             uic.loadUi('user_profile.ui', self)
             self.fit_to_window()
-            self.setWindowTitle("Муртека: Мой профиль")
+            self.setWindowTitle("Муртека · Профиль")
             self.load_user_data()
 
         if os.path.exists('style.qss'):
@@ -166,6 +167,8 @@ class ShelterWindow(QMainWindow):
 
     def user_photo_path(self):
         """Своё фото пользователя: user_<id>.png (то же имя, куда его сохраняет change_user_photo)"""
+        if online.session:
+            return online.session.photo('USERS', self.user['id'])
         return os.path.join(APP_DIR, 'user_photos', f"user_{self.user['id']}.png")
 
     def current_avatar_path(self):
@@ -349,13 +352,16 @@ class ShelterWindow(QMainWindow):
         edit_layout.addWidget(self.make_field('Telegram', self.editTelegram), 2, 1)
         edit_layout.addWidget(self.make_field('ВКонтакте', self.editVk), 3, 0)
         edit_layout.addWidget(self.make_field('О себе (до 200 символов)', self.editAbout), 4, 0, 1, 2)
+        from PyQt6.QtWidgets import QCheckBox
+        self.publicAbout = QCheckBox('Показывать «О себе» другим пользователям')
+        edit_layout.addWidget(self.publicAbout, 5, 0, 1, 2)
         self.editError = QLabel()
         self.editError.setWordWrap(True)
         self.editError.setStyleSheet('color:#F0745D;font-size:13px;font-weight:700;background:transparent;')
-        edit_layout.addWidget(self.editError, 5, 0, 1, 2)
+        edit_layout.addWidget(self.editError, 6, 0, 1, 2)
         edit_layout.setColumnStretch(0, 1)
         edit_layout.setColumnStretch(1, 1)
-        edit_layout.setRowStretch(6, 1)  # свободное место внизу, строки не расползаются
+        edit_layout.setRowStretch(7, 1)  # свободное место внизу, строки не расползаются
 
         # в style.qss у всех QWidget серый фон (#F7F9FC): внутри белой визитки делаем прозрачным
         transparent = 'QWidget{background:transparent;}'
@@ -523,6 +529,7 @@ class ShelterWindow(QMainWindow):
         first, last = self.split_user_name()
         self.editFirst.setText(first)
         self.editLast.setText(last)
+        self.publicAbout.setChecked(self.user.get('public_about') is True)
         self.editNick.setText(self.user.get('nick', ''))
         self.editPhone.setText(self.user['phone'])
         self.editEmail.setText(self.user.get('email', ''))
@@ -584,6 +591,7 @@ class ShelterWindow(QMainWindow):
             return
         self.user.update({
             'first_name': first, 'last_name': last, 'name': f'{first} {last}'.strip(),
+            'public_about': self.publicAbout.isChecked(),
             'nick': nick, 'phone': phone, 'email': email, 'telegram': tg, 'vk': vk, 'about': about,
         })
         if hasattr(self, 'shelterNameLabel'):
@@ -603,9 +611,12 @@ class ShelterWindow(QMainWindow):
             self.show_message("Ошибка: не удалось открыть изображение")
             return
         os.makedirs(os.path.dirname(self.user_photo_path()), exist_ok=True)
+        if online.session:
+            pixmap = pixmap.scaled(800,800,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
         if not pixmap.save(self.user_photo_path(), 'PNG'):
             self.show_message("Ошибка: не удалось сохранить изображение")
             return
+        online.store_photo(self.user, self.user_photo_path())
         self.refresh_user_profile()
         self.show_message("Фото обновлено!")
 
@@ -884,6 +895,8 @@ class ShelterWindow(QMainWindow):
 
     def shelter_logo_path(self):
         """Путь к фото этого приюта (то же имя читает окно «О приютах»)"""
+        if online.session:
+            return online.session.photo('USERS', self.user['id'])
         return os.path.join(APP_DIR, 'shelter_photos', f"shelter_{self.user['id']}.png")
 
     def show_message(self, text):
@@ -904,9 +917,12 @@ class ShelterWindow(QMainWindow):
             return
         # сохраняем именно как PNG (а не копируем байты jpg под именем .png)
         os.makedirs(os.path.dirname(self.shelter_logo_path()), exist_ok=True)
+        if online.session:
+            pixmap = pixmap.scaled(800,800,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
         if not pixmap.save(self.shelter_logo_path(), 'PNG'):
             self.show_message("Ошибка: не удалось сохранить изображение")
             return
+        online.store_photo(self.user, self.shelter_logo_path())
         self.load_shelter_profile()
         self.show_message("Фото приюта обновлено!")
 

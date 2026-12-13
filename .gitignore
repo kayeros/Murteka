@@ -221,3 +221,7 @@ __marimo__/
 
 murteka.db
 .idea/
+
+/data/online.sqlite3*
+
+/murteka-catalog.pyz

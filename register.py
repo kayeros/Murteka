@@ -1,3 +1,4 @@
+import online
 import sys
 import os
 
@@ -5,7 +6,7 @@ from PyQt6 import uic
 from PyQt6.QtWidgets import QApplication, QWidget
 
 import test_data
-from validators import check_account_phone, check_name, check_no_special
+from validators import check_account_phone, check_name, check_no_special, check_new_password
 from ux import EnterFlow
 from PyQt6.QtCore import Qt
 
@@ -90,8 +91,7 @@ class RegisterWindow(QWidget):
                 if user['login'] == login:
                    raise ValueError('Логин занят')
 
-            if len(password) < 6:
-                raise ValueError('Слишком короткий пароль')
+            check_new_password(password)
 
             if password != password2:
                 raise ValueError('Пароли не совпадают')
@@ -101,21 +101,24 @@ class RegisterWindow(QWidget):
             else:
                 role = 'user'
 
-            new_id = test_data.next_id(test_data.USERS)
-            # у нового аккаунта своего фото ещё нет -> показывается images/profile-placeholder.png;
-            # старый user_<id>.png от прошлых запусков с таким же id удаляем, чтобы он не «достался» новичку
-            old_photo = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'user_photos', f'user_{new_id}.png')
-            if os.path.exists(old_photo):
-                os.remove(old_photo)
+            if online.session:
+                online.session.api.call('register', login=login, password=password, role=role, name=name, phone=phone)
+            else:
+                new_id = test_data.next_id(test_data.USERS)
+                # у нового аккаунта своего фото ещё нет -> показывается images/profile-placeholder.png;
+                # старый user_<id>.png от прошлых запусков с таким же id удаляем, чтобы он не «достался» новичку
+                old_photo = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'user_photos', f'user_{new_id}.png')
+                if os.path.exists(old_photo):
+                    os.remove(old_photo)
 
-            test_data.USERS.append({
-                'id': new_id,
-                'login': login,
-                'password': password,
-                'role': role,
-                'name': name,
-                'phone': phone,
-            })
+                test_data.USERS.append({
+                    'id': new_id,
+                    'login': login,
+                    'password': password,
+                    'role': role,
+                    'name': name,
+                    'phone': phone,
+                })
 
             self.errorLabel.setStyleSheet('color: green;')
             self.errorLabel.setText('Теперь можно войти с вашим логином и паролем.')
@@ -127,7 +130,7 @@ class RegisterWindow(QWidget):
                 self.login_window.passwordEdit.clear()
                 self.login_window.errorLabel.clear()
 
-        except ValueError as error:
+        except (ValueError, OSError) as error:
             self.errorLabel.setStyleSheet("QLabel {color: red;}")
             self.errorLabel.setText('Ошибка: ' + str(error))
 

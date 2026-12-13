@@ -1,17 +1,19 @@
 """Смена пароля из профиля."""
+import online
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QLineEdit, QLabel, QPushButton
 from dialogs import show_info
-from validators import check_no_special
+from validators import check_new_password
 
 
 def replace_password(user, proof, password, repeat):
-    if user['password'] != proof:
+    if not online.session and user['password'] != proof:
         raise ValueError('Неверный текущий пароль')
-    if len(password.strip()) < 6:
-        raise ValueError('Введите минимум 6 символов')
-    check_no_special(password, 'Пароль')
+    check_new_password(password)
     if password != repeat:
         raise ValueError('Пароли не совпадают')
+    if online.session:
+        online.session.api.call('password', proof=proof, password=password)
+        return
     user['password'] = password
     user.pop('recovery_digest', None)
 
@@ -24,7 +26,7 @@ class PasswordForm(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         self.proof, self.new, self.repeat = QLineEdit(), QLineEdit(), QLineEdit()
-        for field, name in [(self.proof, 'Текущий пароль'), (self.new, 'Новый пароль · минимум 6 символов'),
+        for field, name in [(self.proof, 'Текущий пароль'), (self.new, 'От 8 символов · буквы и цифры'),
                             (self.repeat, 'Повторите новый пароль')]:
             field.setPlaceholderText(name)
             field.setEchoMode(QLineEdit.EchoMode.Password)
@@ -41,7 +43,7 @@ class PasswordForm(QWidget):
     def change(self):
         try:
             replace_password(self.user, self.proof.text(), self.new.text(), self.repeat.text())
-        except ValueError as error:
+        except (ValueError, OSError) as error:
             self.message.setText(str(error))
             return
         host = self.window()

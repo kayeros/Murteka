@@ -16,6 +16,14 @@ def check_no_special(text, field='Поле', extra=''):
     return text
 
 
+def check_new_password(password):
+    check_no_special(password, 'Пароль')
+    if not 8 <= len(password.strip()) <= 128:
+        raise ValueError('Пароль должен содержать от 8 до 128 символов')
+    if not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
+        raise ValueError('Пароль должен содержать буквы и цифры')
+
+
 def check_name(text, field='Кличка', extra='-'):
     check_no_special(text, field, extra)
     if not any(ch.isalpha() for ch in text):

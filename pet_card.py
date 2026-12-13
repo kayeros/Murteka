@@ -1,3 +1,4 @@
+import online
 import sys
 import os
 import shutil
@@ -464,10 +465,14 @@ class PetCardWindow(QWidget):
             return
         os.makedirs('pet_photos', exist_ok=True)
         dest = f'pet_photos/pet_{self.pet_id}.png'
+        if online.session:
+            dest = online.session.photo('PETS', self.pet_id)
+            pixmap = pixmap.scaled(1200,1200,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
         if pixmap.save(dest, 'PNG'):
             pet = test_data.find_by_id(test_data.PETS, self.pet_id)
             if pet is not None:
                 pet['photo'] = dest
+                online.store_photo(pet, dest)
 
     def save(self):
         if not self.is_owner():

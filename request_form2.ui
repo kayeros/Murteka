@@ -11,7 +11,7 @@
       </rect>
     </property>
     <property name="windowTitle">
-      <string>Заявка на питомца</string>
+      <string>Муртека · Заявка на питомца</string>
     </property>
     <layout class="QVBoxLayout" name="rootLayout">
       <property name="spacing">

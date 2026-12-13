@@ -36,7 +36,7 @@ def show_validation_popup(parent, text):
     dialog = getattr(parent, '_validation_dialog', None)
     if dialog is None:
         dialog = QMessageBox(parent)
-        dialog.setWindowTitle('Муртека • Проверьте данные')
+        dialog.setWindowTitle('Муртека · Проверьте данные')
         dialog.setIcon(QMessageBox.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
@@ -215,7 +215,7 @@ class AdoptionWindow(QWidget):
             self.notify(str(error))
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle('Отдельное согласие на обработку персональных данных')
+        dialog.setWindowTitle('Муртека · Отдельное согласие на обработку персональных данных')
         dialog.resize(640, 520)
         layout = QVBoxLayout(dialog)
         browser = QTextBrowser()
@@ -285,7 +285,7 @@ class AdoptionWindow(QWidget):
             summary = (f"Заявитель: {name}\nДата рождения: {born.toString('dd.MM.yyyy')}\nГород: {city}\n"
                        f"Жильё: {self.housingCombo.currentText()}\nОб опыте и уходе: {reason}\n"
                        'Разрешение на содержание и обязанности по уходу подтверждены. Согласие на обработку данных получено отдельно.')
-            rows.append({'id': max((r['id'] for r in rows), default=0) + 1,
+            rows.append({'id': test_data.next_id(rows),
                 'pet_id': pet['id'], 'user_id': user['id'], 'reason': summary, 'phone': phone, 'status': 'ожидает',
                 'submitted_on': datetime.now().date().isoformat(), 'applicant_name': name, 'birth_date': born.toString(Qt.DateFormat.ISODate), 'city': city,
                 'housing': self.housingCombo.currentText(), 'care_confirmed': True, 'housing_confirmed': True,

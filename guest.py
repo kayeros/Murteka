@@ -12,7 +12,7 @@ def ask_login(parent, what='оставить заявку'):
     """Окно «Войдите, чтобы ...». Не блокирует Qt (open вместо exec).
     «Войти или зарегистрироваться» ведёт на экран входа, где есть и вход, и регистрация."""
     dialog = QMessageBox(parent)
-    dialog.setWindowTitle('Муртека • Нужен вход')
+    dialog.setWindowTitle('Муртека · Нужен вход')
     dialog.setIcon(QMessageBox.Icon.Information)
     dialog.setText(f'Чтобы {what}, войдите в аккаунт или зарегистрируйтесь.\n'
                    'Просматривать питомцев, приюты и отзывы можно и без входа.')

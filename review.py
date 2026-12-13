@@ -15,10 +15,10 @@ import sys
 from pathlib import Path
 from functools import wraps
 
-from PyQt6.QtCore import Qt, QEvent, QTimer
-from PyQt6.QtGui import QTextCursor, QPixmap, QImageReader
+from PyQt6.QtCore import Qt, QEvent, QTimer, QSize
+from PyQt6.QtGui import QTextCursor, QPixmap, QImageReader, QIcon
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-                             QScrollArea, QPlainTextEdit, QPushButton, QProgressBar, QSizePolicy, QFileDialog,
+                             QScrollArea, QPlainTextEdit, QPushButton, QProgressBar, QSizePolicy, QFileDialog, QDialog,
                              )
 
 from overlay import PanelOverlay, open_overlay
@@ -31,22 +31,16 @@ RATING_HINTS = {1: 'Плохо', 2: 'Не очень', 3: 'Нормально', 
 TOAST_MS = 2600  # сколько висит сообщение «Спасибо за отзыв!»
 
 STYLE = """
-QFrame#summaryCard, QFrame#formCard {
-    background-color: #FFFFFF; border: 1px solid #F4D8CC; border-radius: 14px;
-}
-QFrame#reviewCard {
-    background-color: #FFFFFF; border: 1px solid #F4D8CC; border-radius: 12px;
-}
-QFrame#reviewCardMine {
-    background-color: #FFFAF8; border: 1px solid #F0745D; border-radius: 12px;
-}
+QFrame#rvPanel {background:white;}
+QFrame#summaryCard, QFrame#formCard {background:#EFF5FD; border:none; border-radius:14px;}
+QFrame#reviewCard, QFrame#reviewCardMine {background:white; border:none;}
 QFrame#reviewCard QLabel, QFrame#reviewCardMine QLabel,
 QFrame#summaryCard QLabel, QFrame#formCard QLabel { background: transparent; }
 QFrame#rvPanel QScrollArea, QFrame#rvPanel QScrollArea > QWidget > QWidget { background: transparent; border: none; }
 QFrame#rvPanel QProgressBar {
-    background-color: #F4D8CC; border: none; border-radius: 4px; max-height: 8px; min-height: 8px;
+    background-color: #EAF0F8; border: none; border-radius: 4px; max-height: 8px; min-height: 8px;
 }
-QFrame#rvPanel QProgressBar::chunk { background-color: #F0745D; border-radius: 4px; }
+QFrame#rvPanel QProgressBar::chunk { background-color: #3977B7; border-radius: 4px; }
 QPlainTextEdit#reviewText {
     background-color: #FFFFFF; border: 2px solid #C4D1E1; border-radius: 8px;
     color: #2E659C; font-size: 14px; font-weight: 600; padding: 4px 8px;
@@ -119,6 +113,51 @@ def plural(n, one, few, many):
     return many
 
 
+def review_thumbnail(source, width, height, radius):
+    """Скругляем сам снимок без квадратной подложки и обрезки."""
+    from PyQt6.QtGui import QPainter, QPainterPath
+    size = source.size().scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio)
+    result = QPixmap(size)
+    result.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(result)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    path = QPainterPath()
+    path.addRoundedRect(0, 0, size.width(), size.height(), radius, radius)
+    painter.setClipPath(path)
+    painter.drawPixmap(result.rect(), source)
+    painter.end()
+    return result
+
+
+def star_strip(value, size, count=5):
+    from math import pi, sin, cos
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QPainter, QColor, QPolygonF
+    strip = QPixmap(size * count * 2, size * 2)
+    strip.setDevicePixelRatio(2)
+    strip.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(strip)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    for i in range(count):
+        painter.setBrush(QColor('#F0745D' if i < value else '#CEDBED'))
+        points = QPolygonF()
+        for j in range(10):
+            radius = size * (.46 if j % 2 == 0 else .22)
+            points.append(QPointF((i + .5)*size + radius*sin(j*pi/5),
+                                  .51*size - radius*cos(j*pi/5)))
+        painter.drawPolygon(points)
+        if i < value < i + 1:
+            painter.save()
+            painter.setClipRect(round(value * size), 0, size, size)
+            painter.setBrush(QColor('#CEDBED'))
+            painter.drawPolygon(points)
+            painter.restore()
+    painter.end()
+    return strip
+
+
 def stars(n):
     return '★' * n + '☆' * (5 - n)
 
@@ -159,6 +198,7 @@ class ReviewOverlay(PanelOverlay):
 
         self.empty_state = False  # True, пока в списке нет ни одного отзыва
         self.build_ui()
+        self.show_stars(0)
         self.refresh_form()
         self.load_reviews()
 
@@ -182,36 +222,42 @@ class ReviewOverlay(PanelOverlay):
         # заголовок и кнопка «Закрыть»
         self.shelterLabel = QLabel()
         self.shelterLabel.setTextFormat(Qt.TextFormat.PlainText)
-        root.addLayout(self.make_header('ОТЗЫВЫ О ПРИЮТЕ', self.shelterLabel))
+        self.shelterLabel.setStyleSheet('color:#58718C;font-size:13px;')
+        root.addLayout(self.make_header('Отзывы о приюте'))
+        self.shelterLabel.setWordWrap(True)
+        self.shelterLabel.setStyleSheet('color:#214E79;font-size:17px;font-weight:800;')
 
         # карточка с общим рейтингом
         self.summaryCard = QFrame()
         self.summaryCard.setObjectName('summaryCard')
         summary = QHBoxLayout(self.summaryCard)
-        summary.setContentsMargins(22, 16, 22, 16)
-        summary.setSpacing(26)
+        summary.setContentsMargins(20, 12, 20, 12)
+        summary.setSpacing(12)
 
-        left = QVBoxLayout()
-        left.setSpacing(0)
-        self.avgLabel = QLabel('–')
-        self.avgLabel.setStyleSheet('color:#2E659C;font-size:44px;font-weight:800;')
-        self.starsLabel = QLabel(stars(0))
-        self.starsLabel.setStyleSheet('color:#F0745D;font-size:18px;')
+        details = QVBoxLayout()
+        details.setSpacing(3)
+        details.addWidget(self.shelterLabel)
         self.countLabel = QLabel()
-        self.countLabel.setStyleSheet('color:#8A97A8;font-size:12px;font-weight:600;')
-        left.addWidget(self.avgLabel)
-        left.addWidget(self.starsLabel)
-        left.addWidget(self.countLabel)
-        left.addStretch()
-
+        self.countLabel.setStyleSheet('color:#506E90;font-size:13px;')
+        details.addWidget(self.countLabel)
+        self.avgLabel = QLabel()
+        self.avgLabel.setStyleSheet('color:#214E79;font-size:26px;font-weight:800;')
+        self.starsLabel = QLabel()
+        self.expandRating = QPushButton('Подробнее')
+        self.expandRating.setCheckable(True)
+        self.expandRating.setStyleSheet('QPushButton{color:#2E659C;background:white;border:1px solid #D4E1F2;border-radius:8px;padding:6px 10px;font-size:12px;} QPushButton:hover{background:#DFECFC;}')
+        self.expandRating.toggled.connect(self.toggle_rating)
+        self.distribution = QWidget()
+        self.distribution.hide()
+        self.distribution.setLayout(QVBoxLayout())
         right = QVBoxLayout()
-        right.setSpacing(5)
+        right.setSpacing(2)
         self.bars = {}
         for n in (5, 4, 3, 2, 1):
             bar_row = QHBoxLayout()
             bar_row.setSpacing(8)
-            name = QLabel(f'{n} ★')
-            name.setFixedWidth(30)
+            name = QLabel(str(n))
+            name.setFixedWidth(12)
             name.setStyleSheet('color:#6B7A8C;font-size:12px;font-weight:700;')
             bar = QProgressBar()
             bar.setTextVisible(False)
@@ -226,15 +272,21 @@ class ReviewOverlay(PanelOverlay):
             self.bars[n] = (bar, count)
 
         self.shelterPhoto = QLabel()
-        image = QPixmap(str(Path(__file__).resolve().parent / 'shelter_photos' / f'shelter_{self.shelter_id}.png'))
+        import online
+        image = QPixmap(online.session.photo('USERS',self.shelter_id) if online.session else
+                        str(Path(__file__).resolve().parent / 'shelter_photos' / f'shelter_{self.shelter_id}.png'))
         if image.isNull():
             image = QPixmap(str(Path(__file__).resolve().parent / 'images' / 'free-icon-paw-672716.png'))
-        self.shelterPhoto.setPixmap(image.scaled(120, 100, Qt.AspectRatioMode.KeepAspectRatio,
+        self.shelterPhoto.setPixmap(image.scaled(54, 54, Qt.AspectRatioMode.KeepAspectRatio,
                                                Qt.TransformationMode.SmoothTransformation))
         summary.addWidget(self.shelterPhoto)
-        summary.addLayout(left)
-        summary.addLayout(right, 1)
+        summary.addLayout(details, 1)
+        summary.addWidget(self.avgLabel)
+        summary.addWidget(self.starsLabel)
+        summary.addWidget(self.expandRating)
         root.addWidget(self.summaryCard)
+        self.distribution.layout().addLayout(right)
+        root.addWidget(self.distribution)
 
         # список отзывов (прокручивается)
         # заглушка вместо списка и пустой статистики, когда отзывов ещё нет
@@ -285,10 +337,11 @@ class ReviewOverlay(PanelOverlay):
         self.scroll.setMinimumHeight(120)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         holder = QWidget()
-        holder.setStyleSheet('background: transparent;')
+        holder.setObjectName('reviewList')
+        holder.setStyleSheet('QWidget#reviewList {background: transparent;}')
         self.listLayout = QVBoxLayout(holder)
         self.listLayout.setContentsMargins(0, 0, 4, 0)
-        self.listLayout.setSpacing(10)
+        self.listLayout.setSpacing(0)
         self.scroll.setWidget(holder)
         root.addWidget(self.emptyBox)
         root.addWidget(self.scroll, 1)
@@ -415,8 +468,7 @@ class ReviewOverlay(PanelOverlay):
         if self.photo_data:
             pixmap = QPixmap()
             if pixmap.loadFromData(self.photo_data):
-                self.photoPreview.setPixmap(pixmap.scaled(130, 64, Qt.AspectRatioMode.KeepAspectRatio,
-                                                          Qt.TransformationMode.SmoothTransformation))
+                self.photoPreview.setPixmap(review_thumbnail(pixmap, 130, 64, 7))
                 return
         self.photoPreview.setText('Фото необязательно')
 
@@ -425,57 +477,85 @@ class ReviewOverlay(PanelOverlay):
         self.update_photo_preview()
 
     # ---------- карточка одного отзыва ----------
+    def show_attachment(self, pixmap):
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Муртека · Фото к отзыву')
+        layout = QVBoxLayout(dialog)
+        photo = QLabel()
+        photo.setPixmap(pixmap.scaled(int(self.width() * .8), int(self.height() * .8),
+                                      Qt.AspectRatioMode.KeepAspectRatio,
+                                      Qt.TransformationMode.SmoothTransformation))
+        layout.addWidget(photo)
+        dialog.exec()
+        dialog.deleteLater()
+
     def make_review_card(self, review, is_mine):
         author = test_data.find_by_id(test_data.USERS, review['user_id'])
         name = author['name'] if author is not None else 'Неизвестный пользователь'
 
         card = QFrame()
         card.setObjectName('reviewCardMine' if is_mine else 'reviewCard')
+        from shelters_cat import shelter_logo
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(16, 12, 16, 14)
-        layout.setSpacing(8)
-
-        top = QHBoxLayout()
-        top.setSpacing(12)
+        layout.setContentsMargins(16, 14, 16, 14)
+        body = QHBoxLayout()
+        body.setSpacing(12)
+        layout.addLayout(body)
         initial = QLabel(name[:1].upper())
-        initial.setFixedSize(38, 38)
+        initial.setFixedSize(44, 44)
         initial.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        initial.setStyleSheet('background-color:#EFF6FF;border:1px solid #C4D1E1;border-radius:19px;'
-                              'color:#2E659C;font-size:16px;font-weight:800;')
+        initial.setStyleSheet('background:#E7F1FF;border-radius:10px;color:#2E659C;font-size:18px;font-weight:800;')
+        photo = shelter_logo(author, 44) if author and author.get('photo') else None
+        if photo:
+            initial.setPixmap(photo)
+        body.addWidget(initial, alignment=Qt.AlignmentFlag.AlignTop)
+        content = QVBoxLayout()
+        content.setSpacing(3)
+        body.addLayout(content, 1)
         title = QLabel(name)
         title.setTextFormat(Qt.TextFormat.PlainText)
-        title.setStyleSheet('color:#2E659C;font-size:15px;font-weight:800;')
-        names = QVBoxLayout()
-        names.setSpacing(0)
-        names.addWidget(title)
+        title.setWordWrap(True)
+        title.setStyleSheet('color:#214E79;font-size:15px;font-weight:800;')
+        line = QHBoxLayout()
+        from public_profile import profile_links
+        profile_links(author, initial, title)
+        line.addWidget(title, 1)
+        rating = QLabel()
+        rating.setPixmap(star_strip(review['rating'], 18))
+        rating.setAccessibleName(f"Оценка {review['rating']} из 5")
+        rating.setStyleSheet('color:#F0745D;font-size:14px;')
         if is_mine:
             mine = QLabel('Ваш отзыв')
-            mine.setStyleSheet('color:#F0745D;font-size:11px;font-weight:700;')
-            names.addWidget(mine)
-        rating = QLabel(stars(review['rating']))
-        rating.setStyleSheet('color:#F0745D;font-size:16px;')
-        top.addWidget(initial, alignment=Qt.AlignmentFlag.AlignTop)
-        top.addLayout(names, 1)
-        top.addWidget(rating, alignment=Qt.AlignmentFlag.AlignTop)
-
-        text = QLabel(review['text'])
-        text.setTextFormat(Qt.TextFormat.PlainText)
-        text.setWordWrap(True)
-        text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        text.setStyleSheet('color:#3A4A5C;font-size:14px;')
-
-        layout.addLayout(top)
-        layout.addWidget(text)
+            mine.setStyleSheet('color:#3069A3;font-size:12px;font-weight:700;')
+            line.addWidget(mine)
+        line.addWidget(rating)
+        content.addLayout(line)
+        if review['text'].strip():
+            text = QLabel(review['text'])
+            text.setTextFormat(Qt.TextFormat.PlainText)
+            text.setWordWrap(True)
+            text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            text.setStyleSheet('color:#344E69;font-size:14px;padding-top:4px;')
+            content.addWidget(text)
         if review.get('photo_data'):
-            picture = QLabel()
             pixmap = QPixmap()
             if pixmap.loadFromData(review['photo_data']):
-                picture.setPixmap(pixmap.scaled(320, 160, Qt.AspectRatioMode.KeepAspectRatio,
-                                                Qt.TransformationMode.SmoothTransformation))
+                picture = QPushButton()
+                thumb = review_thumbnail(pixmap, 186, 124, 11)
+                picture.setFixedSize(thumb.size())
+                picture.setIcon(QIcon(thumb))
+                picture.setIconSize(picture.size())
+                picture.setStyleSheet('padding:0;border:none;background:transparent;')
+                picture.setCursor(Qt.CursorShape.PointingHandCursor)
+                picture.setToolTip('Открыть фотографию')
+                picture.setAccessibleName('Открыть фотографию отзыва')
+                picture.clicked.connect(lambda: self.show_attachment(pixmap))
+                content.addSpacing(6)
+                content.addWidget(picture, alignment=Qt.AlignmentFlag.AlignLeft)
             else:
-                picture.setText('Фото недоступно')
-            layout.addWidget(picture)
+                content.addWidget(QLabel('Фото недоступно'))
 
+        content.addStretch()
         # свой отзыв можно изменить или удалить (пока правим - кнопки прячем)
         if is_mine and not self.editing:
             actions = QHBoxLayout()
@@ -546,12 +626,12 @@ class ReviewOverlay(PanelOverlay):
         # Без этой проверки при пустом списке получилось бы деление на ноль.
         if total == 0:
             self.avgLabel.setText('–')
-            self.starsLabel.setText(stars(0))
+            self.starsLabel.setPixmap(star_strip(0, 18))
             self.countLabel.setText('пока нет отзывов')
         else:
             avg = sum(ratings) / total
             self.avgLabel.setText(f'{avg:.1f}')
-            self.starsLabel.setText(stars(int(avg + 0.5)))  # 4.5 -> 5 звёзд (round() дал бы 4)
+            self.starsLabel.setPixmap(star_strip(avg, 18))
             self.countLabel.setText(f"{total} {plural(total, 'отзыв', 'отзыва', 'отзывов')}")
         for n, (bar, count) in self.bars.items():
             amount = ratings.count(n)
@@ -562,12 +642,20 @@ class ReviewOverlay(PanelOverlay):
         # свой отзыв всегда первый, остальные - новые сверху
         mine = self.my_review()
         ordered = ([mine] if mine is not None else []) + [r for r in reversed(reviews) if r is not mine]
-        for review in ordered:
+        for index, review in enumerate(ordered):
+            if index:
+                separator = QFrame()
+                separator.setFixedHeight(1)
+                separator.setStyleSheet('background:#E1EAF5;border:none;')
+                self.listLayout.addWidget(separator)
             self.listLayout.addWidget(self.make_review_card(review, review is mine))
         self.listLayout.addStretch(1)
 
         # без отзывов нули в статистике ни о чём не говорят: прячем её и показываем заглушку
-        self.summaryCard.setVisible(total > 0)
+        self.summaryCard.setVisible(True)
+        for widget in (self.avgLabel, self.starsLabel, self.expandRating):
+            widget.setVisible(total > 0)
+        self.distribution.setVisible(total > 0 and self.expandRating.isChecked())
         self.scroll.setVisible(total > 0)
         self.emptyBox.setVisible(total == 0)
         self.empty_state = total == 0
@@ -578,12 +666,15 @@ class ReviewOverlay(PanelOverlay):
                                     else 'Когда пользователи оставят оценки, здесь появятся рейтинг и их отзывы.')
         self.fit_panel_height()
 
+    def toggle_rating(self, expanded):
+        self.expandRating.setText('Свернуть' if expanded else 'Подробнее')
+        self.distribution.setVisible(expanded)
+        self.fit_panel_height()
+
     def fit_panel_height(self):
-        """Без отзывов карточка ровно по содержимому (по центру окна), с отзывами - во всю высоту"""
+        """Ограничиваем высоту по содержимому, оставляя прокрутку длинным спискам."""
         full = self.max_size[1]
         self.panel.setMaximumHeight(full)
-        if not self.empty_state:
-            return
         margin = 28 if min(self.host.width(), self.host.height()) > 600 else 10
         width = max(240, min(self.max_size[0], self.host.width() - 2 * margin))
         self.root.activate()
@@ -591,6 +682,13 @@ class ReviewOverlay(PanelOverlay):
             height = self.root.heightForWidth(width)
         else:
             height = self.root.sizeHint().height()
+        if not self.empty_state:
+            available = width - 48
+            self.listLayout.invalidate()
+            rows = self.listLayout.heightForWidth(available)
+            if rows < 0:
+                rows = self.listLayout.sizeHint().height()
+            height = self.root.minimumSize().height() - self.scroll.minimumHeight() + max(120, rows + 6)
         self.panel.setMaximumHeight(min(full, height + 4))
 
     # ---------- форма ----------
@@ -615,7 +713,10 @@ class ReviewOverlay(PanelOverlay):
     def show_stars(self, value):
         for buttons in (self.starButtons, self.bigStarButtons):
             for n, button in enumerate(buttons, start=1):
-                button.setText('★' if n <= value else '☆')
+                button.setText('')
+                size = button.height() - 8
+                button.setIcon(QIcon(star_strip(int(n <= value), size, 1)))
+                button.setIconSize(button.size() - QSize(8, 8))
 
     def set_rating(self, value):
         if type(value) is not int or value not in range(6):
@@ -725,7 +826,7 @@ class ReviewOverlay(PanelOverlay):
                 if mine is not None:
                     raise ValueError('вы уже оставили отзыв; используйте кнопку «Изменить»')
                 rows = review_rows()
-                rows.append({'id': max((r['id'] for r in rows), default=0) + 1,
+                rows.append({'id': test_data.next_id(rows),
                              'shelter_id': self.shelter_id, 'user_id': self.user['id'],
                              'rating': self.rating, 'text': text, 'photo_data': self.photo_data})
                 message = 'Спасибо за отзыв!'
@@ -757,7 +858,7 @@ if __name__ == '__main__':
         app.setStyleSheet(app.styleSheet() + qss.read_text(encoding='utf-8'))
     # Для проверки приюта без отзывов замените 1 на 2.
     window = QMainWindow()
-    window.setWindowTitle('Муртека: проверка отзывов')
+    window.setWindowTitle('Муртека · Проверка отзывов')
     window.resize(900, 700)
     window.setCentralWidget(QLabel('Окно приложения под панелью отзывов'))
     window.show()
