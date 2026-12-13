@@ -104,40 +104,17 @@ QWidget#contentWidget QWidget#socialLinksWidget QPushButton:hover {
 
 /* 1. Список приютов слева */
 QListWidget#sheltersList {
-    background-color: #FFFFFF;
-    border: 2px solid #E2E8F0;
-    border-radius: 12px;
-    padding: 5px;
-    font-size: 15px;
-    color: #3A4A5C;
-    outline: none;
+    background:white; border:1px solid #DCE5EF; border-radius:14px;
+    padding:5px; font-size:14px; color:#315C87; outline:none;
 }
-
 QListWidget#sheltersList::item {
-    padding: 12px 15px;
-    border-bottom: 1px solid #F6E6DF;
-    border-radius: 6px;
+    padding:10px 5px; border:0; border-left:3px solid transparent; border-radius:9px;
 }
-
-QListWidget#sheltersList::item:hover {
-    background-color: #F7F9FC;
-}
-
+QListWidget#sheltersList::item:hover { background:#F4F8FD; }
 QListWidget#sheltersList::item:selected {
-    background-color: #EFF6FF; /* Светло-синий при выборе */
-    color: #2E659C;            /* Синий текст */
-    font-weight: bold;
-    border-left: 4px solid #2E659C; /* Синяя полоска слева */
+    background:#EAF3FF; color:#214E79; border-left:3px solid #FF9870;
 }
-
-/* 2. Название приюта в правой карточке */
-QLabel#shelterNameLabel_2 {
-    color: #2E659C;
-    font-size: 26px;
-    font-weight: 900;
-    font-family: "Nunito";
-    padding-bottom: 5px;
-}
+QLabel#shelterNameLabel_2 { color:#214E79; font-size:22px; font-weight:800; }
 
 /* 3. Телефон и рейтинг */
 QLabel#phoneLabel {
@@ -388,6 +365,10 @@ QPushButton {
     padding: 10px 18px;
 }
 QPushButton:hover    { background-color: #3A76B0; }
+MyPetsWindow #contentWidget QPushButton {
+    padding-left: 12px;
+    padding-right: 12px;
+}
 QPushButton:pressed  { background-color: #24527F; }
 QPushButton:disabled { background-color: #B0BEC5; color: #FFFFFF; }
 
@@ -413,14 +394,14 @@ QPushButton#changeLogoBtn, QPushButton#editProfileBtn {
 
 /* --- КНОПКИ: контурные (обновить, назад, забыли пароль) --- */
 QPushButton#refreshBtn, QPushButton#refreshBtn1, QPushButton#refreshBtn2,
-QPushButton#backBtn, QPushButton#forgotBtn {
+QPushButton#backBtn, QPushButton#forgotBtn, QPushButton#guestBtn {
     background-color: #FFFFFF;
     color: #2E659C;
     border: 2px solid #C4D1E1;
     border-radius: 8px;
 }
 QPushButton#refreshBtn:hover, QPushButton#refreshBtn1:hover, QPushButton#refreshBtn2:hover,
-QPushButton#backBtn:hover, QPushButton#forgotBtn:hover {
+QPushButton#backBtn:hover, QPushButton#forgotBtn:hover, QPushButton#guestBtn:hover {
     background-color: #2E659C;
     color: #FFFFFF;
     border-color: #2E659C;
@@ -507,10 +488,7 @@ QRadioButton::indicator:checked {
 QCheckBox::indicator:checked {
     background-color: #2E659C;
     border-color: #2E659C;
-    /* Рисуем галочку с помощью CSS-обводки */
-    image: url(none);
-    border: 2px solid white; /* Создаем эффект рамки внутри */
-    background-color: #2E659C;
+    image: url(images/checkbox-tick.svg);
 }
 
 /* --- ПОЛОСЫ ПРОКРУТКИ --- */
@@ -528,10 +506,12 @@ QWidget#infoCard { background-color: #FFFFFF; border: 2px solid #E2E8F0; border-
 QWidget#infoCard QLabel { background: transparent; border: none; padding: 0; }
 QWidget#infoCard QLabel#contactsLabel { color: #2E659C; font-size: 15px; font-weight: bold; border-top: 1px solid #E2E8F0; padding-top: 16px; }
 QWidget#infoCard QPushButton { min-height: 44px; border-radius: 10px; font-weight: bold; padding: 0 12px; margin: 0; }
-QWidget#infoCard QPushButton#vkBtn, QWidget#infoCard QPushButton#tgBtn, QWidget#infoCard QPushButton#siteBtn { background-color: #F0F6FF; color: #2E659C; border: none; text-align: center; }
-QWidget#infoCard QPushButton#vkBtn:hover, QWidget#infoCard QPushButton#tgBtn:hover, QWidget#infoCard QPushButton#siteBtn:hover { background-color: #E2EDFB; }
-QWidget#infoCard QPushButton#complaintBtn { background-color: #E7BE96; color: #FFFFFF; border: none; }
-QWidget#infoCard QPushButton#complaintBtn:hover { background-color: #DDAE80; }
+QWidget#infoCard QPushButton#reviewBtn { background:#EAF2FC; color:#255B91; border:none; }
+QWidget#infoCard QPushButton#reviewBtn:hover { background:#DCEBFB; }
+QWidget#infoCard QPushButton#complaintBtn { background:#FBE8D7; color:#874526; border:none; }
+QWidget#infoCard QPushButton#complaintBtn:hover { background:#F7D8BF; color:#75361B; }
+QWidget#infoCard QLabel#ratingLabel { color:#456482; font-size:14px; }
+QWidget#infoCard QPushButton:disabled { color:#6B7F95; background:#F5F7FA; }
 
 QFrame#shelterTile QLabel { background: transparent; border: none; padding: 0; }
 
@@ -541,3 +521,194 @@ QLineEdit[fixed="true"] {
     border: 2px solid #1F7A6F;
     background-color: #F0FAF7;
 }
+
+/* Вход и регистрация */
+QWidget#loginWindow {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #DFEBFA, stop:0.54 #F5F8FC, stop:1 #FAE7DD);
+}
+QFrame#loginCard {
+    background: white;
+    border: 1px solid #D7E2EE;
+    border-radius: 22px;
+}
+#loginCard QLabel#loginTitle {
+    color: #224E7B;
+    font-size: 23px;
+    font-weight: 800;
+    padding-bottom: 8px;
+}
+#loginCard QLineEdit, #registrationForm QLineEdit {
+    border-radius: 8px;
+    background: #F7FAFE;
+}
+#loginCard QLineEdit:focus, #registrationForm QLineEdit:focus {
+    border: 2px solid #3777B6;
+    background: white;
+}
+#loginCard QPushButton, #registrationForm QPushButton {
+    border-radius: 9px;
+}
+#loginCard QPushButton#registerBtn {
+    background: #FBE8D7;
+    color: #754227;
+    border: 1px solid #F3D5BC;
+}
+#loginCard QPushButton#registerBtn:hover { background: #F7D9BD; }
+#loginCard QPushButton#forgotBtn {
+    color: #2E659C;
+    background: transparent;
+    border: none;
+    padding: 4px;
+}
+#loginCard QPushButton#forgotBtn:hover, #loginCard QPushButton#forgotBtn:focus {
+    color: #204E7C;
+    text-decoration: underline;
+}
+#registrationForm QPushButton#registerBtn { background: #2E659C; color: white; }
+#registrationForm QPushButton#registerBtn:hover { background: #24527F; }
+
+#registrationForm QRadioButton {
+    background: white;
+    color: #435B74;
+    border: 1px solid #D4DFED;
+    border-radius: 10px;
+    padding: 10px;
+}
+#registrationForm QRadioButton:hover { border-color: #76A3D1; }
+#registrationForm QRadioButton:checked {
+    background: #E7F1FF;
+    color: #204E7C;
+    border-color: #76A3D1;
+    font-weight: bold;
+}
+#registrationForm QRadioButton:focus { border-color: #2E659C; }
+#registrationForm QLineEdit:!focus:!read-only {
+    background: white;
+    border: 1px solid #BDCEE0;
+    padding: 7px 11px;
+}
+
+/* Навигация и каталог */
+QWidget#sidebarFrame { background: #EBF1F9; border-right: 1px solid #DCE5F0; }
+QWidget#sidebarFrame QWidget { background: transparent; }
+QWidget#sidebarFrame QPushButton { border-radius: 11px; padding: 13px 15px; }
+QWidget#sidebarFrame QPushButton:hover { background: #F7FAFF; }
+QWidget#sidebarFrame QPushButton:checked {
+    background: white; color: #215A94; border-left: 4px solid #F19A77;
+}
+QPushButton#catalogTool {
+    color: #315E8C; background: white; border: 1px solid #CFDCEA;
+    border-radius: 9px; padding: 8px 11px;
+}
+QPushButton#catalogTool:hover { background: #EAF2FE; border-color: #8BAED1; }
+QPushButton#catalogTool:checked { background: #2E659C; color: white; border-color: #2E659C; }
+CatalogWindow QPushButton#favoritePet {
+    icon-size: 19px;
+    background: transparent; border: none; padding: 0; border-radius: 12px;
+}
+CatalogWindow QPushButton#favoritePet:checked { color: #CA4458; }
+CatalogWindow QPushButton#favoritePet:hover { background: #FFE6E9; color: #AF3047; }
+CatalogWindow QTableWidget::item, MyPetsWindow QTableWidget::item { border-bottom: 1px solid #E5ECF4; padding: 4px 9px 4px 8px; }
+CatalogWindow QTableWidget::item:selected, MyPetsWindow QTableWidget::item:selected { background: #DEEFFF; color: #183F66; }
+CatalogWindow QTableWidget QHeaderView::section, MyPetsWindow QTableWidget QHeaderView::section { text-transform: none; font-size: 13px; padding: 10px 6px 10px 10px; border-right: 1px solid #D6E2F0; }
+QTableWidget { border: 1px solid #DCE5EF; border-radius: 10px; }
+QTableWidget QHeaderView::section {
+    background: #EAF1FA; color: #315C87; border: none;
+    padding: 10px 8px; border-bottom: 1px solid #CCDCEA;
+}
+QLineEdit#searchEdit { background: white; border-radius: 10px; padding: 8px 12px; }
+
+/* Профиль пользователя */
+#userProfile QPushButton#editProfileBtn, #userProfile QPushButton#changeLogoBtn {
+    background: #2E659C; color: white; border: none; border-radius: 8px; padding: 5px 8px;
+}
+#userProfile QPushButton#editProfileBtn:hover { background: #24527F; }
+#userProfile QPushButton#changeLogoBtn, #userProfile QPushButton#refreshBtn2 {
+    background: #EAF1FA; color: #295C8D;
+}
+#userProfile QPushButton#changeLogoBtn:hover, #userProfile QPushButton#refreshBtn2:hover {
+    background: #D7E7F9;
+}
+#applications QTabBar::tab {
+    background: #EAF1FA; color: #456482; padding: 9px 18px; border: none;
+    border-top-left-radius: 9px; border-top-right-radius: 9px; margin-right: 5px;
+}
+#applications QTabBar::tab:selected { background: #2E659C; color: white; font-weight: bold; }
+#applications QTabBar::tab:!selected:hover { background: #D7E7F9; }
+#applications QTableWidget QHeaderView::section {
+    text-transform: none; padding: 9px; font-size: 13px; border-right: 1px solid #D6E2F0;
+}
+#applications QTableWidget::item { border-bottom: 1px solid #E5ECF4; padding: 5px 8px; }
+
+#applications QPushButton#rejectBtn { background: #FBE8D7; color: #804923; }
+#applications QPushButton#rejectBtn:hover { background: #F5D6BC; }
+QComboBox { border-radius: 10px; padding: 8px 34px 8px 12px; }
+QComboBox:hover { border-color: #91B4D9; }
+QComboBox:focus, QComboBox:on { border-color: #397BC0; }
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    width: 34px;
+    background: transparent;
+    border: none;
+}
+QComboBox::down-arrow {
+    image: url(images/filter-chevron.svg);
+    width: 14px;
+    height: 14px;
+}
+
+QWidget#infoCard QWidget#shelterSummary { background:#F5F8FC; border:1px solid #E1EBF6; border-radius:12px; }
+QWidget#infoCard QLabel#shelterNumber { color:#255B91; font-weight:800; font-size:23px; }
+QWidget#infoCard QLabel#shelterCaption { color:#456482; font-weight:600; font-size:13px; }
+QWidget#infoCard QPushButton#chatBtn, QWidget#infoCard QPushButton#allPetsBtn, QWidget#infoCard QPushButton#reviewBtn,
+QWidget#infoCard QPushButton#complaintBtn { padding:0 5px; border:none; }
+
+QWidget#infoCard QPushButton[contact="true"] { background:#F0F6FF; color:#255B91; border:none; padding:0 4px; border-radius:12px; }
+QWidget#infoCard QPushButton[contact="true"]:hover { background:#E1EEFF; }
+QWidget#infoCard QPushButton[contact="true"]:disabled { background:#F5F7FA; color:#63758C; }
+
+QWidget#infoCard QPushButton[contact="true"] QLabel { color:#255B91; font-weight:700; font-size:13px; }
+QWidget#infoCard QPushButton[contact="true"] QLabel#contactDetail { color:#486782; font-size:12px; font-weight:500; }
+
+QWidget#infoCard QPushButton#phoneBtn {
+    background:transparent; color:#2E659C; font-size:15px; font-weight:600;
+    text-align:left; border:none; min-height:22px; padding:0;
+}
+QWidget#infoCard QPushButton#phoneBtn:hover { color:#174F87; text-decoration:underline; }
+
+QWidget#profileSummary { background:transparent; }
+QWidget#profileSummary QPushButton {
+    background:white; border:1px solid #D4E1F0; border-radius:14px;
+    min-height:80px; padding:0; margin:0;
+}
+QWidget#profileSummary QPushButton:hover { background:#EAF3FF; border-color:#84AFD8; }
+QWidget#profileSummary QPushButton:pressed { background:#DDEBFB; }
+QWidget#profileSummary QLabel#metricNumber { background:transparent; border:none; color:#245E97; font-size:25px; font-weight:800; padding:0; }
+QWidget#profileSummary QLabel#metricCaption { background:transparent; border:none; color:#446481; font-size:14px; font-weight:600; padding:0; }
+
+/* Сообщения */
+#chat QFrame#conversation, #chat QListWidget#people {
+    border:1px solid #D9E5F3; border-radius:14px; background:white;
+}
+#chat QListWidget#people { padding:5px; }
+#chat QListWidget#people::item { padding:0; border-radius:10px; }
+#chat QListWidget#people::item:hover { background:#F5F8FC; }
+#chat QListWidget#people::item:selected { background:#E5F0FE; }
+#chat #people QWidget, #chat #conversation QLabel { background:transparent; border:none; }
+#chat QLabel#contactName, #chat QLabel#chatName {color:#214E79;font-size:15px;font-weight:bold;}
+#chat QLabel#chatName {font-size:18px;}
+#chat QLabel#preview, #chat QLabel#hint {color:#58718C; font-size:12px;}
+#chat QLabel#hint {font-size:15px;}
+#chat #people QLabel#counter {background:#2E659C;color:white;padding:2px 7px;border-radius:10px;}
+#chat #conversation QTextBrowser#sent, #chat #conversation QTextBrowser#received {
+    border:none; padding:10px 14px; border-radius:12px;background:white;color:#21476C;
+}
+#chat #conversation QTextBrowser#sent {background:#DFEDFF;}
+#chat #people QLabel#avatar, #chat #conversation QLabel#avatar {
+    background:#FBE8D9; color:#844B2E; font-weight:bold; border-radius:10px;
+}
+
+#chat #conversation QLabel#eventTitle {color:#265988; font-weight:bold; padding:9px 10px 0;}
+#chat #conversation QLabel#eventBody {color:#455F79; padding:0 12px 10px;}

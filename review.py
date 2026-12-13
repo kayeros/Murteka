@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QH
 from overlay import PanelOverlay, open_overlay
 import test_data
 from adoption import valid_user, record, show_validation_popup
+from guest import is_guest, ask_login
 
 MAX_TEXT = 500  # максимум символов в отзыве
 RATING_HINTS = {1: 'Плохо', 2: 'Не очень', 3: 'Нормально', 4: 'Хорошо', 5: 'Отлично'}
@@ -145,7 +146,9 @@ class ReviewOverlay(PanelOverlay):
         self.rating = 0  # выбранная оценка в форме (0 - ещё не выбрана)
         self.starButtons = []
         self.bigStarButtons = []  # крупные звёзды в заглушке «Пока нет отзывов»
-        self.can_write = isinstance(user, dict) and user.get('role') == 'user'  # приют свои отзывы только читает
+        self.is_guest = is_guest(user)
+        # приют свои отзывы только читает; гость форму видит, но при отправке его просят войти
+        self.can_write = isinstance(user, dict) and user.get('role') in ('user', 'guest')
         self.editing = False  # правим свой отзыв
         self.editing_id = None
         self.photo_data = None
@@ -381,7 +384,8 @@ class ReviewOverlay(PanelOverlay):
 
     def attach_photo(self, filename):
         try:
-            valid_user(self.user)
+            if not self.is_guest:
+                valid_user(self.user)
             path = Path(filename)
             if path.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp', '.bmp'):
                 raise ValueError('выберите изображение PNG, JPG, WEBP или BMP')
@@ -691,6 +695,9 @@ class ReviewOverlay(PanelOverlay):
 
     # ---------- отправка ----------
     def send(self):
+        if self.is_guest:
+            ask_login(self, 'оставить отзыв')
+            return
         try:
             valid_user(self.user)
             review_rows()

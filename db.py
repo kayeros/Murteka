@@ -33,13 +33,15 @@ TABLES = {
     'pets': ('PETS', ['shelter_id', 'name', 'kind', 'breed', 'age', 'sex', 'description', 'status', 'photo']),
     'rentals': ('RENTALS', ['pet_id', 'user_id', 'date_from', 'date_to', 'status']),
     'adoptions': ('ADOPTIONS', ['pet_id', 'user_id', 'reason', 'phone', 'status']),
+    'messages': ('MESSAGES', ['sender_id', 'recipient_id', 'body', 'sent_at', 'read_at']),
     'reviews': ('REVIEWS', ['shelter_id', 'user_id', 'rating', 'text']),
     'complaints': ('COMPLAINTS', ['shelter_id', 'user_id', 'reason', 'text']),
 }
 
 # Тип столбцов нужен только для красивой схемы: SQLite хранит значения как есть.
-INT_COLUMNS = {'shelter_id', 'user_id', 'pet_id', 'age', 'rating'}
+INT_COLUMNS = {'sender_id', 'recipient_id', 'shelter_id', 'user_id', 'pet_id', 'age', 'rating'}
 
+_revision = None
 _last_saved = None  # снимок данных, который уже лежит в базе
 
 
@@ -63,6 +65,8 @@ def _create_schema(conn):
     conn.execute('CREATE INDEX IF NOT EXISTS idx_rentals_user ON rentals(user_id)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_adoptions_user ON adoptions(user_id)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_reviews_shelter ON reviews(shelter_id)')
+    conn.execute('CREATE TABLE IF NOT EXISTS app_revision (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)')
+    conn.execute('INSERT OR IGNORE INTO app_revision VALUES (1, 0)')
     conn.commit()
 
 
@@ -109,53 +113,78 @@ def _upgrade_photo_paths():
             user['photo'] = 'shelter_photos/' + photo
 
 
+def _remove_test_shelter(conn):
+    """Разовая очистка только этой базы после закрытия предыдущего экземпляра."""
+    marker = DB_PATH.with_suffix('.remove-test-shelter')
+    if not marker.is_file():
+        return
+    with conn:
+        conn.execute('BEGIN IMMEDIATE')
+        deleted = conn.execute("""
+            DELETE FROM users WHERE id=8 AND role='shelter' AND name='Тест'
+              AND NOT EXISTS (SELECT 1 FROM pets WHERE shelter_id=8)
+              AND NOT EXISTS (SELECT 1 FROM reviews WHERE shelter_id=8 OR user_id=8)
+              AND NOT EXISTS (SELECT 1 FROM complaints WHERE shelter_id=8 OR user_id=8)
+              AND NOT EXISTS (SELECT 1 FROM rentals WHERE user_id=8)
+              AND NOT EXISTS (SELECT 1 FROM adoptions WHERE user_id=8)
+        """).rowcount
+        if deleted:
+            conn.execute('UPDATE app_revision SET version=version+1 WHERE id=1')
+    marker.unlink(missing_ok=True)
+
+
 def init():
     """Вызывать один раз при запуске, до создания окон."""
-    global _last_saved
+    global _last_saved, _revision
+    _revision = None
     _move_old_db()
-    first_run = not DB_PATH.exists()
-    try:
-        with closing(_connect()) as conn:
-            _create_schema(conn)
-            has_data = conn.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
-            if first_run or not has_data:
-                _last_saved = None
-                save()  # стартовые данные из test_data.py
-            else:
-                _load(conn)
-                _last_saved = _snapshot()
-                _upgrade_photo_paths()  # изменение сохранится автосохранением
-    except sqlite3.Error as error:
-        # База недоступна: программа продолжает работать на данных из памяти, как раньше
-        print(f'[db] не удалось открыть базу, работаем без сохранения: {error}')
+    with closing(_connect()) as conn:
+        _create_schema(conn)
+        _remove_test_shelter(conn)
+        conn.execute('BEGIN')
+        version = conn.execute('SELECT version FROM app_revision WHERE id=1').fetchone()[0]
+        has_data = conn.execute('SELECT EXISTS(SELECT 1 FROM users)').fetchone()[0]
+        if has_data:
+            _load(conn)
+            _last_saved = _snapshot()
+            _upgrade_photo_paths()
+        elif version or any(conn.execute(f'SELECT 1 FROM {t} LIMIT 1').fetchone() for t in TABLES):
+            raise sqlite3.DatabaseError('База содержит записи без пользователей. Проверьте резервную копию.')
+        else:
+            _last_saved = None
+    _revision = version
+    if not has_data:
+        save()
 
 
 def save():
-    """Записывает в базу всё, что изменилось с прошлого раза. Безопасно вызывать часто."""
-    global _last_saved
+    """Запись одного снимка. При ошибке оставляем изменения для повторной попытки."""
+    global _last_saved, _revision
+    if _revision is None:
+        raise sqlite3.DatabaseError('База не была загружена')
     current = _snapshot()
     if current == _last_saved:
         return False
-    try:
-        with closing(_connect()) as conn, conn:  # одна транзакция: либо всё записалось, либо ничего
-            _create_schema(conn)
-            for table, (_, columns) in TABLES.items():
-                names = ['id'] + columns + ['extra', 'pos']
-                marks = ', '.join('?' * len(names))
-                updates = ', '.join(f'{c}=excluded.{c}' for c in names[1:])
-                conn.executemany(
-                    f'INSERT INTO {table} ({", ".join(names)}) VALUES ({marks}) '
-                    f'ON CONFLICT(id) DO UPDATE SET {updates}', current[table])
-                ids = [row[0] for row in current[table]]
-                if ids:
-                    conn.execute(f'DELETE FROM {table} WHERE id NOT IN ({", ".join("?" * len(ids))})', ids)
-                else:
-                    conn.execute(f'DELETE FROM {table}')
-        _last_saved = current
-        return True
-    except sqlite3.Error as error:
-        print(f'[db] не удалось сохранить данные: {error}')
-        return False
+    with closing(_connect()) as conn, conn:
+        updated = conn.execute('UPDATE app_revision SET version=version+1 WHERE id=1 AND version=?',
+                               (_revision,))
+        if updated.rowcount != 1:
+            raise sqlite3.DatabaseError('Данные изменились в другом окне. Перезапись отменена.')
+        for table, (_, columns) in TABLES.items():
+            names = ['id'] + columns + ['extra', 'pos']
+            marks = ', '.join('?' * len(names))
+            updates = ', '.join(f'{c}=excluded.{c}' for c in names[1:])
+            conn.executemany(
+                f'INSERT INTO {table} ({", ".join(names)}) VALUES ({marks}) '
+                f'ON CONFLICT(id) DO UPDATE SET {updates}', current[table])
+            ids = [row[0] for row in current[table]]
+            if ids:
+                conn.execute(f'DELETE FROM {table} WHERE id NOT IN ({", ".join("?" * len(ids))})', ids)
+            else:
+                conn.execute(f'DELETE FROM {table}')
+    _last_saved = current
+    _revision += 1
+    return True
 
 
 def reset():
@@ -165,7 +194,25 @@ def reset():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) > 1 and sys.argv[1] == 'reset':
+    if len(sys.argv) == 3 and sys.argv[1] in ('moderator', 'unmoderator'):
+        from PyQt6.QtCore import QLockFile
+        if not DB_PATH.exists():
+            sys.exit('Сначала запустите приложение и создайте аккаунт.')
+        lock = QLockFile(str(DB_PATH) + '.lock')
+        lock.setStaleLockTime(0)
+        if not lock.tryLock(0):
+            sys.exit('Перед назначением модератора закройте приложение.')
+        try:
+            init()
+            user = next((u for u in test_data.USERS if u['login'] == sys.argv[2] and u['role'] == 'user'), None)
+            if not user:
+                sys.exit('Укажите логин существующего пользователя, не приюта.')
+            user['moderator'] = sys.argv[1] == 'moderator'
+            save()
+            print('Права модератора обновлены.')
+        finally:
+            lock.unlock()
+    elif len(sys.argv) > 1 and sys.argv[1] == 'reset':
         reset()
         print('База удалена. При следующем запуске программы данные вернутся к стартовым.')
     else:

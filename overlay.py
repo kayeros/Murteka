@@ -70,6 +70,8 @@ class PanelOverlay(QWidget):
         return row
 
     def eventFilter(self, obj, event):
+        if getattr(self, '_closed', True):
+            return False
         if obj is self.host and event.type() == QEvent.Type.Resize:
             self.setGeometry(self.host.rect())
             if hasattr(self, 'fit_panel_height'):
@@ -93,6 +95,8 @@ class PanelOverlay(QWidget):
         if not self._closed:
             self._closed = True
             self.host.removeEventFilter(self)
+            if self.form is not None:
+                self.form.removeEventFilter(self)
             if getattr(self.host, self.SLOT, None) is self:
                 setattr(self.host, self.SLOT, None)
                 set_host_shortcuts_enabled(self.host, True)
@@ -127,6 +131,9 @@ def open_overlay(host, overlay):
 def show_form(host, form, title='', *, max_size=(860, 950), fit_content=False,
               grow_host_to=None, on_closed=None):
     """Совместимый интерфейс для catalog, my_pets, login и shelter."""
+    from navigation import Workspace
+    if isinstance(host, Workspace):
+        host = host.currentWidget()
     if grow_host_to and not (host.isMaximized() or host.isFullScreen()):
         host.resize(max(host.width(), grow_host_to[0]), max(host.height(), grow_host_to[1]))
     overlay = PanelOverlay(host, max_size=max_size, fit_height=fit_content)
@@ -134,7 +141,7 @@ def show_form(host, form, title='', *, max_size=(860, 950), fit_content=False,
     root.addLayout(overlay.make_header(title or form.windowTitle()))
     form.setMinimumSize(0, 0)
     # Анкета уже прокручивает поля сама; действия остаются под анкетой.
-    if isinstance(getattr(form, 'scrollArea', None), QScrollArea):
+    if getattr(form, 'embed_without_scroll', False) or isinstance(getattr(form, 'scrollArea', None), QScrollArea):
         root.addWidget(form, 1)
     else:
         scroll = QScrollArea()
@@ -144,6 +151,9 @@ def show_form(host, form, title='', *, max_size=(860, 950), fit_content=False,
         if fit_content:
             scroll.setMinimumHeight(min(max_size[1] - 100, form.sizeHint().height() + 8))
         root.addWidget(scroll, 1)
+    if hasattr(host, 'btnMyApplications') and host.user['role'] != 'guest':
+        from navigation import update_request_count
+        overlay.closed.connect(lambda: update_request_count(host))
     overlay.form = form
     form.installEventFilter(overlay)
     if on_closed is not None:

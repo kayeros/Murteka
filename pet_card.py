@@ -2,10 +2,13 @@ import sys
 import os
 import shutil
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QWidget, QFileDialog, QHBoxLayout, QVBoxLayout, QFrame, QLabel
+from PyQt6.QtWidgets import QComboBox, QCheckBox
+from PyQt6.QtWidgets import QApplication, QWidget, QFileDialog, QHBoxLayout, QVBoxLayout, QFrame, QLabel, QPushButton
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 import test_data
+import decisions
+from dialogs import show_confirm
 from validators import check_no_special
 from overlay import show_form
 from adoption import AdoptionWindow
@@ -102,6 +105,9 @@ def put_shelter_logo(layout, label, shelter):
 
 
 class PetCardWindow(QWidget):
+    embed_without_scroll = True
+    favorite_changed = pyqtSignal()
+
     def __init__(self, user, pet_id):
         super().__init__()
         uic.loadUi('pet_card2.ui', self)
@@ -113,7 +119,15 @@ class PetCardWindow(QWidget):
         self.is_edit_mode = False
         self._pending_photo = None  # новое фото: сохраняется в файл только по «Сохранить»
         self.errorLabel.hide()  # покажется, когда появится сообщение
-        self.descriptionEdit.setMaximumHeight(120)  # поле описания не раздувает окно
+        self.deleteBtn.hide()  # удаление с историей заявок не поддерживается
+        self.horizontalLayout_2.setContentsMargins(16, 14, 16, 14)
+        self.horizontalLayout_2.setSpacing(18)
+        self.verticalLayout.setSpacing(6)
+        self.leftLayout.setSpacing(7)
+        self.rootLayout.setSpacing(8)
+        self.descriptionEdit.setMinimumHeight(66)
+        self.descriptionEdit.setMaximumHeight(96)
+        self.errorLabel.setWordWrap(True)
 
         # Подключаем кнопки
         self.saveBtn.clicked.connect(self.save)
@@ -125,6 +139,27 @@ class PetCardWindow(QWidget):
         self.photoLabel.mousePressEvent = self.on_photo_clicked
 
         # --- ЗАГРУЗКА ДАННЫХ ---
+        self.ageUnit = QComboBox()
+        self.ageUnit.addItems(['Лет', 'Месяцев'])
+        self.verticalLayout.removeWidget(self.ageEdit)
+        age_row = QHBoxLayout()
+        age_row.addWidget(self.ageEdit, 1)
+        age_row.addWidget(self.ageUnit)
+        self.verticalLayout.insertLayout(self.verticalLayout.indexOf(self.kindRow), age_row)
+        self.availability = QComboBox()
+        self.availability.setFixedWidth(PHOTO_W)
+        self.availability.setStyleSheet('QComboBox {padding:6px 26px 6px 9px;} QComboBox::drop-down {width:26px;}')
+        for status in ('свободен', 'временно недоступен'):
+            self.availability.addItem(test_data.pet_status_text(status), status)
+        self.availability.setToolTip('На паузе — ' + test_data.PAUSE_HINT.lower())
+        self.archive = QCheckBox('В архиве')
+        self.archive.setToolTip('Скрыть питомца из общего каталога')
+        self.savedLabel = QLabel()
+        self.savedLabel.setStyleSheet(OK_STYLE)
+        self.savedLabel.hide()
+        self.buttonLayout.insertWidget(0, self.savedLabel)
+        self.leftLayout.insertWidget(1, self.availability)
+        self.leftLayout.insertWidget(2, self.archive)
         self.add_shelter_logo()
         if self.pet_id is not None:
             self.load_pet()
@@ -161,14 +196,64 @@ class PetCardWindow(QWidget):
                 self.set_read_only(False)
             else:
                 self.editBtn.show()
+                pet = test_data.find_by_id(test_data.PETS, self.pet_id)
+                if pet['status'] == 'на опеке':
+                    self.returnBtn = QPushButton('Подтвердить возврат')
+                    self.buttonLayout.addWidget(self.returnBtn)
+                    self.returnBtn.clicked.connect(self.return_pet)
                 self.saveBtn.hide()  # <-- ИСПРАВЛЕНО: Сохранить скрыто до нажатия Редактировать
                 self.set_read_only(True)
+
+        if self.user['role'] == 'user' and self.pet_id is not None:
+            self.favoriteBtn = QPushButton()
+            self.favoriteBtn.setCheckable(True)
+            self.favoriteBtn.setChecked(self.pet_id in self.user.get('favorites', []))
+            self.favoriteBtn.setObjectName('catalogTool')
+            self.favoriteBtn.clicked.connect(self.toggle_favorite)
+            self.favoriteBtn.setFixedWidth(PHOTO_W)
+            self.favoriteBtn.setFixedHeight(self.rentBtn.sizeHint().height())
+            self.buttonLayout.insertWidget(0, self.favoriteBtn)
+            self.update_favorite_text()
 
         # --- ГОРЯЧИЕ КЛАВИШИ ---
         add_shortcut(self, 'Ctrl+S', self.shortcut_save, Qt.ShortcutContext.WindowShortcut)  # сохранить
         add_shortcut(self, 'Ctrl+0, Ctrl+O', self.shortcut_photo, Qt.ShortcutContext.WindowShortcut)  # выбрать фото
         # Enter фиксирует поле, второй Enter переходит к следующему
         self.enter_flow = EnterFlow([self.nameEdit, self.breedEdit, self.ageEdit, self.descriptionEdit])
+
+    def toggle_favorite(self, checked):
+        favorites = set(self.user.get('favorites', []))
+        if checked:
+            favorites.add(self.pet_id)
+        else:
+            favorites.discard(self.pet_id)
+        self.user['favorites'] = sorted(favorites)
+        self.update_favorite_text()
+        self.favorite_changed.emit()
+
+    def update_favorite_text(self):
+        self.favoriteBtn.setText('♥  Убрать из избранного' if self.favoriteBtn.isChecked()
+                                 else '♡  Добавить в избранное')
+
+    def return_pet(self):
+        pet = test_data.find_by_id(test_data.PETS, self.pet_id)
+
+        def finish():
+            try:
+                decisions.confirm_return(self.user, pet)
+            except ValueError as error:
+                self.show_message(str(error))
+                return
+            self.returnBtn.hide()
+            self.availability.removeItem(2)
+            self.availability.setCurrentIndex(0)
+            self.availability.setEnabled(True)
+            self.archive.setEnabled(True)
+            self.set_status('В архиве' if pet.get('archived') else pet['status'])
+            self.show_message('Опека завершена', ok=True)
+
+        show_confirm(self, 'Завершить опеку?', f"{pet['name']} снова в приюте и доступен для заявок?",
+                     'Подтвердить', finish)
 
     def is_owner(self):
         """Менять карточку может только приют, которому принадлежит питомец (или создающий нового)."""
@@ -241,9 +326,10 @@ class PetCardWindow(QWidget):
 
     def show_message(self, text, ok=False):
         """Строка под кнопками: пустая строка скрыта, чтобы не оставалось пустого места"""
-        self.errorLabel.setStyleSheet(OK_STYLE if ok else '')
-        self.errorLabel.setText(text)
-        self.errorLabel.setVisible(bool(text))
+        self.savedLabel.setText(text if ok else '')
+        self.savedLabel.setVisible(ok and bool(text))
+        self.errorLabel.setText('' if ok else text)
+        self.errorLabel.setVisible(not ok and bool(text))
 
     def on_photo_clicked(self, event):
         """Клик по фото (только для приюта в режиме редактирования)"""
@@ -264,7 +350,8 @@ class PetCardWindow(QWidget):
 
     def set_status(self, status):
         """Статус бейджем на фото: зелёный - свободен, оранжевый - уже занят"""
-        self.statusLabel.setText('●  ' + status[:1].upper() + status[1:])
+        self.statusLabel.setToolTip(test_data.PAUSE_HINT if status == 'временно недоступен' else '')
+        self.statusLabel.setText(test_data.pet_status_text(status))
         self.statusLabel.setStyleSheet(BADGE_FREE if status == 'свободен' else BADGE_BUSY)
         self.statusLabel.ensurePolished()
         self.statusLabel.adjustSize()
@@ -275,16 +362,27 @@ class PetCardWindow(QWidget):
         """Просмотр: плитки и текст. Редактирование: поля ввода."""
         edit = self.is_edit_mode
         age = self.ageEdit.text().strip()
-        self.ageValue.setText(age_text(int(age)) if age.isdigit() else (age or '—'))
-        self.sexValue.setText('Девочка' if self.femaleRadio.isChecked() else 'Мальчик')
+        self.ageValue.setText(f'{age} мес.' if self.ageUnit.currentIndex() else
+                              age_text(int(age)) if age.isdigit() else (age or '—'))
+        self.ageUnit.setVisible(edit)
+        self.availability.setVisible(edit and self.pet_id is not None)
+        self.archive.setVisible(edit and self.pet_id is not None)
+        self.sexValue.setText('Девочка' if self.femaleRadio.isChecked() else
+                              'Мальчик' if self.maleRadio.isChecked() else 'Не указан')
         self.kindValue.setText('Собака' if self.dogRadio.isChecked() else 'Кошка')
         self.breedValue.setText(self.breedEdit.text().strip() or '—')
         description = self.descriptionEdit.toPlainText().strip()
         self.descLabel.setText(description or 'Описания пока нет.')
 
-        for widget in (self.tilesBox, self.descLabel):
-            widget.setVisible(not edit)
-        for widget in (self.breedEdit, self.ageEdit, self.kindRow, self.sexRow, self.descriptionEdit):
+        # Длинный текст остаётся доступен внутри поля, не вытесняя кнопки.
+        metrics = self.descLabel.fontMetrics()
+        long_text = metrics.boundingRect(0, 0, 310, 10000, Qt.TextFlag.TextWordWrap,
+                                         description).height() > 5 * metrics.lineSpacing()
+        self.tilesBox.setVisible(not edit)
+        self.descLabel.setVisible(not edit and not long_text)
+        self.descriptionEdit.setVisible(edit or long_text)
+        self.descriptionEdit.setReadOnly(not edit)
+        for widget in (self.breedEdit, self.ageEdit, self.kindRow, self.sexRow):
             widget.setVisible(edit)
         self.update_photo_cursor()
 
@@ -304,6 +402,13 @@ class PetCardWindow(QWidget):
             self.nameEdit.setText(pet['name'])
             self.breedEdit.setText(pet['breed'])
             self.ageEdit.setText(str(pet['age']))
+            self.ageUnit.setCurrentIndex(int(pet.get('age_unit') == 'months'))
+            self.archive.setChecked(bool(pet.get('archived')))
+            if pet['status'] in ('на опеке', 'усыновлён'):
+                self.availability.addItem(pet['status'].capitalize(), pet['status'])
+                self.availability.setEnabled(False)
+                self.archive.setEnabled(pet['status'] != 'на опеке')
+            self.availability.setCurrentIndex(self.availability.findData(pet['status']))
             self.descriptionEdit.setPlainText(pet['description'])
             shelter = test_data.find_by_id(test_data.USERS, pet['shelter_id'])
             if shelter:
@@ -315,10 +420,15 @@ class PetCardWindow(QWidget):
 
             if pet['sex'] == 'ж':
                 self.femaleRadio.setChecked(True)
-            else:
+            elif pet['sex'] == 'м':
                 self.maleRadio.setChecked(True)
+            else:
+                self.sexGroup.setExclusive(False)
+                self.maleRadio.setChecked(False)
+                self.femaleRadio.setChecked(False)
+                self.sexGroup.setExclusive(True)
 
-            self.set_status(pet['status'])
+            self.set_status('В архиве' if pet.get('archived') else pet['status'])
             self.load_photo(pet)
 
     def load_photo(self, pet):
@@ -374,11 +484,14 @@ class PetCardWindow(QWidget):
             if not age_text.isdigit():
                 raise ValueError('Возраст должен быть числом')
             age = int(age_text)
+            unit = 'months' if self.ageUnit.currentIndex() else 'years'
+            if unit == 'months' and not 1 <= age <= 11:
+                raise ValueError('Укажите от 1 до 11 месяцев')
             if not 0 < age < 30:
                 raise ValueError('Возраст должен быть больше 0 и меньше 30')
 
             kind = 'Собака' if self.dogRadio.isChecked() else 'Кошка'
-            sex = 'ж' if self.femaleRadio.isChecked() else 'м'
+            sex = 'ж' if self.femaleRadio.isChecked() else 'м' if self.maleRadio.isChecked() else ''
             breed = self.breedEdit.text().strip()
             check_no_special(breed, 'Порода', extra='-')
             description = self.descriptionEdit.toPlainText().strip()
@@ -393,7 +506,7 @@ class PetCardWindow(QWidget):
                     'name': name,
                     'kind': kind,
                     'breed': breed,
-                    'age': age,
+                    'age': age, 'age_unit': unit,
                     'sex': sex,
                     'description': description,
                     'status': 'свободен'
@@ -402,6 +515,11 @@ class PetCardWindow(QWidget):
                 self.set_status('свободен')
             else:
                 pet = test_data.find_by_id(test_data.PETS, self.pet_id)
+                if pet['status'] != 'на опеке':
+                    decisions.set_availability(self.user, pet, self.availability.currentData(),
+                                               self.archive.isChecked())
+                self.set_status('В архиве' if pet.get('archived') else pet['status'])
+                pet['age_unit'] = unit
                 pet['name'] = name
                 pet['kind'] = kind
                 pet['breed'] = breed

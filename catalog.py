@@ -1,12 +1,14 @@
 import sys
 import os
 from PyQt6 import uic
+from PyQt6.QtWidgets import QPushButton, QStackedWidget, QHBoxLayout
+from PyQt6.QtWidgets import QStyledItemDelegate, QStyle
+from PyQt6.QtCore import QEvent, QRect
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel
-from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
+from PyQt6.QtGui import QIcon, QPen, QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
 from navigation import setup_navigation
-from validators import check_no_special
 from dialogs import show_warning
 from overlay import show_form
 from ux import add_shortcut, add_host_shortcut, focus_search, hand
@@ -66,20 +68,171 @@ def make_placeholder_pixmap(width, height, radius=12):
 
 
 
+def favorite_icon():
+    icon = QIcon()
+    path = QPainterPath()
+    path.moveTo(12, 21)
+    path.cubicTo(10, 19, 2, 14, 2, 8)
+    path.cubicTo(2, 2, 9, 1, 12, 6)
+    path.cubicTo(15, 1, 22, 2, 22, 8)
+    path.cubicTo(22, 14, 14, 19, 12, 21)
+    for state in (QIcon.State.Off, QIcon.State.On):
+        pix = QPixmap(48, 48)
+        pix.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pix)
+        painter.scale(2, 2)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        active = state == QIcon.State.On
+        painter.setPen(QPen(QColor('#F0745D' if active else '#2E659C'), 1.8))
+        if active:
+            painter.setBrush(QColor('#F0745D'))
+        painter.drawPath(path)
+        painter.end()
+        icon.addPixmap(pix, QIcon.Mode.Normal, state)
+    return icon
+
+
+class CatalogHeader(QHeaderView):
+    def paintSection(self, painter, rect, index):
+        super().paintSection(painter, rect, index)
+        if index == 6:
+            icon_rect = QRect(0, 0, 20, 20)
+            icon_rect.moveCenter(rect.center())
+            self.heart.paint(painter, icon_rect)
+
+
+class CatalogRows(QStyledItemDelegate):
+    """Подсвечиваем строку целиком, включая ячейки с фото."""
+    def __init__(self, table):
+        super().__init__(table)
+        self.table = table
+        self.hover = -1
+        table.setMouseTracking(True)
+        table.viewport().installEventFilter(self)
+
+    def reset_selection(self):
+        self.hover = -1
+        self.table.selectionModel().clear()
+        self.table.viewport().update()
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Hide:
+            self.reset_selection()
+        if event.type() in (QEvent.Type.MouseMove, QEvent.Type.Leave):
+            row = -1 if event.type() == QEvent.Type.Leave else self.table.rowAt(int(event.position().y()))
+            if row != self.hover:
+                self.hover = row
+                obj.update()
+        return super().eventFilter(obj, event)
+
+    def paint(self, painter, option, index):
+        super().paint(painter, option, index)
+        if index.row() == self.hover and not option.state & QStyle.StateFlag.State_Selected:
+            painter.fillRect(option.rect, QColor(75, 141, 215, 20))
+
+
+def fit_pet_columns(window):
+    # На широких экранах добавляем место для длинных кличек, пород и названий приютов.
+    extra = min(1.0, max(0, window.width() - 1000) / 650)
+    for column, base, growth in ((0, 124, 6), (1, 119, 43), (6, 50, 6), (2, 118, 52),
+                                 (3, 82, 24), (5, 132, 52)):
+        if column >= window.petsTable.columnCount():
+            continue
+        window.petsTable.setColumnWidth(column, round((base + growth * extra) * window.ui_scale))
+
+
+def add_pet_row(window, row, pet, favorites=None):
+    """Общая строка каталога и списка питомцев приюта."""
+    if pet.get('archived'):
+        pet = dict(pet, status='в архиве')
+    # --- РАЗМЕРЫ ---
+    PHOTO_W = 130
+    PHOTO_H = 130
+    RADIUS = 12
+
+    # Выравнивание по левому краю, но ПО ЦЕНТРУ по вертикали
+    align_center_left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+
+    window.petsTable.insertRow(row)
+
+    # --- КОЛОНКА 0: ФОТО ---
+    img_label = QLabel()
+    img_label.setAlignment(align_center_left)
+    img_label.setContentsMargins(1, 0, 0, 0)
+    img_label.setStyleSheet("background: transparent;")
+
+    pet_photo_name = pet.get('photo') or pet['name'].lower() + '.png'
+    pixmap = None
+    if os.path.isfile(pet_photo_name):
+        stamp = os.stat(pet_photo_name).st_mtime_ns
+        cached = window.previews.get(pet_photo_name)
+        if cached is None or cached[0] != stamp:
+            pixmap = QPixmap(pet_photo_name)
+            if max(pixmap.width(), pixmap.height()) > 640:
+                pixmap = pixmap.scaled(640, 640, Qt.AspectRatioMode.KeepAspectRatio,
+                                       Qt.TransformationMode.SmoothTransformation)
+            if len(window.previews) >= 80:
+                window.previews.pop(next(iter(window.previews)))
+            window.previews[pet_photo_name] = (stamp, pixmap)
+        else:
+            pixmap = cached[1]
+
+    if pixmap and not pixmap.isNull():
+        rounded_pixmap = make_rounded_pixmap(pixmap, PHOTO_W, PHOTO_H, RADIUS)
+    else:
+        rounded_pixmap = make_placeholder_pixmap(PHOTO_W, PHOTO_H, RADIUS)
+
+    img_label.original = rounded_pixmap
+    hand(img_label)  # над фото курсор-рука
+    window.petsTable.setCellWidget(row, 0, img_label)
+
+    photo_item = QTableWidgetItem()
+    photo_item.setData(Qt.ItemDataRole.UserRole, pet['id'])
+    window.petsTable.setItem(row, 0, photo_item)
+
+    # --- ОСТАЛЬНЫЕ КОЛОНКИ ---
+    # Кличка
+    window.petsTable.setCellWidget(row, 1, CatalogWindow.pet_summary(pet, window.ui_scale))
+    if favorites is not None and window.user['role'] == 'user':
+        window.petsTable.setCellWidget(row, 6, window.favorite_cell(pet, pet['id'] in favorites))
+    name_item = QTableWidgetItem()
+    name_item.setData(Qt.ItemDataRole.AccessibleTextRole, pet['name'] + ', ' + pet['status'])
+    window.petsTable.setItem(row, 1, name_item)
+
+    # Порода
+    breed_item = QTableWidgetItem(f"{pet['kind']},\n{pet['breed']}")
+    breed_item.setToolTip(pet['breed'])
+    breed_item.setTextAlignment(align_center_left)
+    window.petsTable.setItem(row, 2, breed_item)
+
+    # Возраст
+    age_item = QTableWidgetItem(test_data.pet_age(pet))
+    age_item.setTextAlignment(align_center_left)
+    window.petsTable.setItem(row, 3, age_item)
+
+    # Обо мне (Описание)
+    desc_item = QTableWidgetItem(pet['description'])
+    desc_item.setToolTip(pet['description'])
+    desc_item.setTextAlignment(align_center_left | Qt.TextFlag.TextWordWrap)
+    window.petsTable.setItem(row, 4, desc_item)
+
+    window.petsTable.setCellWidget(row, 5, CatalogWindow.make_shelter_cell(pet['shelter_id']))
+
+
 class CatalogWindow(QMainWindow):
-    def __init__(self, user, shelter_id=None):
+    def __init__(self, user, shelter_id=None, *, favorites_only=False):
         super().__init__()
         uic.loadUi('catalog.ui', self)
 
         # Содержимое подстраивается под высоту окна, чтобы нижние кнопки
         # не обрезались: если места мало, уменьшается только таблица
         self.centralwidget.setMinimumSize(1000, 0)
-        self.contentWidget_2.setMinimumSize(890, 0)
+        self.contentWidget_2.setMinimumSize(0, 0)
         content = QVBoxLayout(self.contentWidget_2)
-        content.setContentsMargins(0, 10, 0, 8)
+        content.setContentsMargins(9, 10, 0, 8)
         content.addWidget(self.gridLayout_3.parentWidget())
         outer = QVBoxLayout(self.centralwidget)
-        outer.setContentsMargins(2, 6, 9, 2)
+        outer.setContentsMargins(6, 6, 9, 6)
         outer.addWidget(self.horizontalLayout_2.parentWidget())
 
         # Если задан shelter_id - показываем только питомцев этого приюта
@@ -136,10 +289,53 @@ class CatalogWindow(QMainWindow):
         self.shelterNameLabel.setText(f"{self.user['name']}")
 
         # Колонка «Приют» стоит перед «Обо мне»
-        self.petsTable.setColumnCount(6)
+        header = CatalogHeader(Qt.Orientation.Horizontal, self.petsTable)
+        header.heart = favorite_icon()
+        self.petsTable.setHorizontalHeader(header)
+        self.petsTable.setColumnCount(7)
         self.petsTable.setHorizontalHeaderItem(5, QTableWidgetItem('ПРИЮТ'))
         self.petsTable.horizontalHeader().moveSection(5, 4)
 
+        self.gridLayout_3.removeWidget(self.petsTable)
+        self.pages = QStackedWidget()
+        self.previews = {}
+        self.heart = header.heart
+        self.pages.addWidget(self.petsTable)
+        self.petsTable.setShowGrid(False)
+        self.petsTable.horizontalHeader().setDefaultAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.empty = QLabel('Питомцев не найдено. Попробуйте изменить фильтры.')
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pages.addWidget(self.empty)
+        self.gridLayout_3.addWidget(self.pages, 2, 0, 1, 2)
+        self.gridLayout_3.setRowStretch(2, 1)
+        self.gridLayout_3.setColumnStretch(0, 1)
+        self.searchEdit.setClearButtonEnabled(True)
+        self.searchEdit.setPlaceholderText('Кличка или порода')
+        self.searchEdit.setToolTip('Поиск по кличке и породе · Ctrl+F')
+        self.petsTable.setItemDelegate(CatalogRows(self.petsTable))
+        self.petsTable.setAlternatingRowColors(False)
+        self.petsTable.horizontalHeader().setStretchLastSection(False)
+        self.petsTable.setHorizontalHeaderLabels(['Фото', 'Питомец', 'Вид и порода', 'Возраст', 'Обо мне', 'Приют', ''])
+        self.petsTable.horizontalHeaderItem(5).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        header.moveSection(6, 2)
+        self.petsTable.horizontalHeaderItem(6).setToolTip('Избранное')
+        self.petsTable.setColumnHidden(6, user['role'] != 'user')
+        self.clearFavoritesBtn = QPushButton('Очистить избранное')
+        self.clearFavoritesBtn.setObjectName('catalogTool')
+        self.clearFavoritesBtn.clicked.connect(self.confirm_clear_favorites)
+        self.headerActions.addWidget(self.clearFavoritesBtn)
+        self.resetBtn = QPushButton('Сбросить фильтры')
+        self.resetBtn.clicked.connect(self.reset_filters)
+        self.favorites = self.btnFavorites if user['role'] == 'user' else QPushButton()
+        self.favorites_only = favorites_only
+        self.favorites.setChecked(favorites_only)
+        self.resetBtn.setObjectName('catalogTool')
+        self.headerActions.addWidget(self.resetBtn)
+        header = self.petsTable.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.fit_columns()
         # 5. Первичная загрузка
         self.load_pets()
 
@@ -148,6 +344,54 @@ class CatalogWindow(QMainWindow):
         add_shortcut(self.petsTable, ['Return', 'Enter'], self.open_card, Qt.ShortcutContext.WidgetShortcut)
         add_host_shortcut(self, 'F5', self.load_pets)  # обновить список
         add_host_shortcut(self, 'Ctrl+F', lambda: focus_search(self.searchEdit))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'pages'):
+            self.fit_columns()
+
+    def resize_content(self):
+        from sizing import resize_pet_rows
+        resize_pet_rows(self.petsTable, self.ui_scale, shelter_column=5)
+        self.fit_columns()
+
+    def fit_columns(self):
+        fit_pet_columns(self)
+
+    def confirm_clear_favorites(self):
+        from dialogs import show_confirm
+
+        def clear():
+            self.user['favorites'] = []
+            self.reset_filters()
+
+        show_confirm(self, 'Очистить избранное?',
+                     'Убрать всех питомцев из избранного, включая скрытых фильтрами?',
+                     'Очистить', clear)
+
+    def catalog_state(self):
+        # Снимок только отображаемых данных. При изменении фото по тому же пути
+        # учитываем время записи файла.
+        def photo_stamp(record):
+            path = record.get('photo')
+            try:
+                return (path, os.stat(path).st_mtime_ns) if path else None
+            except OSError:
+                return None
+        pets = [(dict(p), photo_stamp(p)) for p in test_data.PETS]
+        shelters = [(u['id'], u['name'], photo_stamp(u)) for u in test_data.USERS if u['role'] == 'shelter']
+        return pets, shelters, tuple(self.user.get('favorites', ())), self.favorites.isChecked()
+
+    def reset_filters(self):
+        from PyQt6.QtCore import QSignalBlocker
+        blockers = [QSignalBlocker(w) for w in (self.searchEdit, self.allRadio, self.catRadio,
+                                                self.dogRadio, self.freeCheck, self.favorites)]
+        self.searchEdit.clear()
+        self.allRadio.setChecked(True)
+        self.freeCheck.setChecked(False)
+        self.shelter_filter = None
+        if self._unfiltered_state != self.catalog_state():
+            self.load_pets()
 
     def switch_tab(self, active_btn):
         # Снимаем выделение со всех кнопок
@@ -162,129 +406,139 @@ class CatalogWindow(QMainWindow):
 
     def load_pets(self):
         """Заполняет таблицу petsTable питомцами с учетом фильтров"""
-        # Поиск без специальных символов (допустим дефис, например «Мини-Мус»)
-        try:
-            # Разрешаем буквы, цифры, пробел и дефис
-            check_no_special(self.searchEdit.text(), 'Поиск', extra='-')
-        except ValueError as error:
-            show_warning(self, "Ошибка ввода", str(error))
-            return # Прерываем загрузку, чтобы не показывать мусор
-
+        current = self.petsTable.item(self.petsTable.currentRow(), 0)
+        selected_id = current.data(Qt.ItemDataRole.UserRole) if current else None
+        self.petsTable.itemDelegate().hover = -1
+        favorites = set(self.user.get('favorites', []))
         self.petsTable.setRowCount(0)
         row = 0
         search = self.searchEdit.text().strip().lower()
 
-        # --- РАЗМЕРЫ ---
-        PHOTO_W = 120
-        PHOTO_H = 120
-        ROW_HEIGHT = 130  # Высота строки чуть больше фото
-        RADIUS = 12
-
-        # Выравнивание по левому краю, но ПО ЦЕНТРУ по вертикали
-        align_center_left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-
         for pet in test_data.PETS:
+            if pet.get('archived'): continue
+            if self.favorites.isChecked() and pet['id'] not in favorites: continue
             # Фильтры
             if self.shelter_filter is not None and pet['shelter_id'] != self.shelter_filter: continue
-            if search not in pet['name'].lower(): continue
+            if search not in (pet['name'] + ' ' + pet['breed']).lower(): continue
             if self.catRadio.isChecked() and pet['kind'] != 'Кошка': continue
             if self.dogRadio.isChecked() and pet['kind'] != 'Собака': continue
             if self.freeCheck.isChecked() and pet['status'] != 'свободен': continue
 
-            self.petsTable.insertRow(row)
+            add_pet_row(self, row, pet, favorites)
 
-            # --- КОЛОНКА 0: ФОТО ---
-            img_label = QLabel()
-            img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            img_label.setStyleSheet("background: transparent;")
-
-            pet_photo_name = pet.get('photo', pet['name'].lower() + '.png')
-            pixmap = None
-
-            if os.path.exists(pet_photo_name):
-                pixmap = QPixmap(pet_photo_name)
-
-            if pixmap and not pixmap.isNull():
-                rounded_pixmap = make_rounded_pixmap(pixmap, PHOTO_W, PHOTO_H, RADIUS)
-            else:
-                rounded_pixmap = make_placeholder_pixmap(PHOTO_W, PHOTO_H, RADIUS)
-
-            img_label.setPixmap(rounded_pixmap)
-            hand(img_label)  # над фото курсор-рука
-            self.petsTable.setCellWidget(row, 0, img_label)
-
-            photo_item = QTableWidgetItem()
-            photo_item.setData(Qt.ItemDataRole.UserRole, pet['id'])
-            self.petsTable.setItem(row, 0, photo_item)
-
-            # --- ОСТАЛЬНЫЕ КОЛОНКИ ---
-            # Кличка
-            name_item = QTableWidgetItem(pet['name'])
-            name_item.setTextAlignment(align_center_left)
-            self.petsTable.setItem(row, 1, name_item)
-
-            # Порода
-            breed_item = QTableWidgetItem(f"{pet['kind']},\n{pet['breed']}")
-            breed_item.setTextAlignment(align_center_left)
-            self.petsTable.setItem(row, 2, breed_item)
-
-            # Возраст
-            age_item = QTableWidgetItem(f"{pet['age']} г.")
-            age_item.setTextAlignment(align_center_left)
-            self.petsTable.setItem(row, 3, age_item)
-
-            # Обо мне (Описание)
-            desc_item = QTableWidgetItem(pet['description'])
-            desc_item.setTextAlignment(align_center_left | Qt.TextFlag.TextWordWrap)
-            self.petsTable.setItem(row, 4, desc_item)
-
-            self.petsTable.setCellWidget(row, 5, self.make_shelter_cell(pet['shelter_id']))
-
-            self.petsTable.setRowHeight(row, ROW_HEIGHT)
+            if pet['id'] == selected_id:
+                self.petsTable.selectRow(row)
             row += 1
 
-        # --- НАСТРОЙКА ШИРИНЫ КОЛОНОК ---
-        header = self.petsTable.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.petsTable.setColumnWidth(0, PHOTO_W + 30) # Чуть шире фото
+        self.resize_content()
+        filtered = bool(search or self.shelter_filter is not None or not self.allRadio.isChecked()
+                        or self.freeCheck.isChecked())
+        self._unfiltered_state = None if filtered else self.catalog_state()
+        self.resetBtn.setVisible(filtered)
+        self.clearFavoritesBtn.setVisible(self.favorites.isChecked() and bool(favorites))
+        self.btnCatalog.setChecked(not self.favorites.isChecked())
+        self.header.setText('Избранное' if self.favorites.isChecked() else 'Каталог питомцев')
+        self.countLabel.setText(str(row))
+        self.empty.setText('В избранном пока пусто. Добавьте питомца из его карточки.' if
+                           self.favorites.isChecked() and not favorites else 'Питомцев не найдено. Попробуйте изменить фильтры.')
+        self.pages.setCurrentWidget(self.petsTable if row else self.empty)
+        self.statusbar.clearMessage()
+        shelter = test_data.find_by_id(test_data.USERS, self.shelter_filter)
+        self.searchEdit.setPlaceholderText(f"Поиск · {shelter['name']}" if shelter else 'Кличка или порода')
 
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
-        self.petsTable.setColumnWidth(5, 140)
-
-        message = f'Найдено: {self.petsTable.rowCount()}'
-        if self.shelter_filter is not None:
-            shelter = test_data.find_by_id(test_data.USERS, self.shelter_filter)
-            if shelter:
-                message = f"Питомцы приюта {shelter['name']}. " + message
-        self.statusbar.showMessage(message)
-
-    def make_shelter_cell(self, shelter_id):
-        """Ячейка таблицы: логотип приюта и название под ним"""
-        from shelters_cat import shelter_logo
-
+    def favorite_cell(self, pet, favorite):
         cell = QWidget()
-        cell.setStyleSheet("background: transparent;")
-        box = QVBoxLayout(cell)
-        box.setContentsMargins(6, 6, 6, 6)
-        box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        cell.setObjectName('favoriteCell')
+        cell.setStyleSheet('QWidget#favoriteCell {background: transparent;}')
+        box = QHBoxLayout(cell)
+        box.setContentsMargins(0, 0, 0, 0)
+        star = QPushButton()
+        star.setObjectName('favoritePet')
+        star.setFixedSize(29, 29)
+        star.setCheckable(True)
+        star.setChecked(favorite)
+        star.setCursor(Qt.CursorShape.PointingHandCursor)
+        def update_icon(checked):
+            star.setIcon(self.heart)
+            star.setAccessibleName('Избранное')
+            star.setToolTip('Убрать из избранного' if checked else 'Добавить в избранное')
+        update_icon(favorite)
+        star.toggled.connect(update_icon)
+        star.clicked.connect(lambda checked: self.toggle_favorite(pet['id'], checked))
+        box.addWidget(star, alignment=Qt.AlignmentFlag.AlignCenter)
+        return cell
 
-        shelter = test_data.find_by_id(test_data.USERS, shelter_id)
-        if shelter:
-            logo = shelter_logo(shelter, 60)
-            if logo:
-                picture = QLabel()
-                picture.setPixmap(logo)
-                hand(picture)
-                picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                box.addWidget(picture)
-            name = QLabel(shelter['name'].removeprefix('Приют '))
-            name.setWordWrap(True)
-            name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            box.addWidget(name)
+    @staticmethod
+    def pet_summary(pet, scale):
+        cell = QWidget()
+        cell.setStyleSheet('QWidget#summaryCell { background: transparent; }')
+        cell.setObjectName('summaryCell')
+        box = QVBoxLayout(cell)
+        box.setContentsMargins(1, 0, 0, 0)
+        box.setSpacing(6)
+        box.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        name = QLabel(pet['name'])
+        name.setWordWrap(True)
+        name.setToolTip(pet['name'])
+        from sizing import set_scaled_style
+        set_scaled_style(name, 'font-size:16px;font-weight:800;color:#214E79;', scale)
+        box.addWidget(name)
+        status = pet['status']
+        bg, fg = {'свободен': ('#E5EFFB', '#2E659C'), 'на опеке': ('#F8E5D5', '#844B2E'),
+                  'усыновлён': ('#F9E3DF', '#98483D')}.get(status, ('#EAF0F5', '#455770'))
+        badge = QLabel(test_data.pet_status_text(status))
+        if status == 'временно недоступен':
+            badge.setToolTip(test_data.PAUSE_HINT)
+        set_scaled_style(badge, f'background:{bg};color:{fg};font-weight:bold;font-size:12px;'
+                         'border-radius:10px;padding:3px 10px;', scale)
+        box.addWidget(badge, alignment=Qt.AlignmentFlag.AlignLeft)
+        return cell
+
+    def toggle_favorite(self, identity, checked):
+        favorites = set(self.user.get('favorites', []))
+        if checked:
+            favorites.add(identity)
+        else:
+            favorites.discard(identity)
+        self.user['favorites'] = sorted(favorites)
+        self._unfiltered_state = None
+        if self.favorites.isChecked():
+            self.load_pets()
+
+    @staticmethod
+    def make_shelter_cell(shelter_id):
+        """Единое оформление приюта в каталоге, избранном и заявках."""
+        shelter = test_data.find_by_id(test_data.USERS, shelter_id) or {}
+        title = shelter.get('name', '—')
+        text = title.removeprefix('Приют ').strip().removeprefix('«').removesuffix('»')
+        cell = QWidget()
+        cell.setToolTip(title)
+        cell.setAccessibleName(title)
+        cell.setStyleSheet('background:transparent; padding:0; margin:0; border:none;')
+        box = QVBoxLayout(cell)
+        box.setContentsMargins(0, 2, 0, 2)
+        box.setSpacing(5)
+        box.addStretch()
+        logo = QPixmap(shelter.get('photo') or '')
+        picture = QLabel()
+        picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if logo.isNull():
+            picture.setText(text[:1].upper())
+            picture.setStyleSheet('background:#E4EEFA;color:#2E659C;border-radius:16px;font-weight:bold;')
+        else:
+            picture.setPixmap(logo.scaled(66, 66, Qt.AspectRatioMode.KeepAspectRatio,
+                                          Qt.TransformationMode.SmoothTransformation))
+            picture.setScaledContents(True)
+        cell.picture = picture
+        box.addWidget(picture, alignment=Qt.AlignmentFlag.AlignHCenter)
+        name = QLabel()
+        name.setTextFormat(Qt.TextFormat.PlainText)
+        name.setText(text)
+        name.setStyleSheet('color:#315C87;font-weight:600;')
+        name.setWordWrap(True)
+        name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(name)
+        box.addStretch()
         return cell
 
     def reset_shelter_filter(self):
@@ -296,8 +550,8 @@ class CatalogWindow(QMainWindow):
         """Проверяет, выбрана ли строка"""
         row = self.petsTable.currentRow()
         if row == -1:
-            show_warning(self, "Питомец не выбран", 'Выберите питомца в таблице, чтобы продолжить.')
-            raise ValueError('выберите питомца в таблице')
+            show_warning(self, "Питомец не выбран", 'Выберите питомца, чтобы продолжить.')
+            raise ValueError('выберите питомца')
         if len({index.row() for index in self.petsTable.selectedIndexes()}) > 1:
             show_warning(self, "Выбрано несколько питомцев", 'Выделите одного питомца, чтобы продолжить.')
             raise ValueError('выделено несколько питомцев, выберите одного')
@@ -319,13 +573,17 @@ class CatalogWindow(QMainWindow):
     def open_card(self):
         try:
             pet_id = self.get_selected_pet_id()
-            show_form(self, PetCardWindow(self.user, pet_id), 'КАРТОЧКА ПИТОМЦА', max_size=(600, 720),
-                      fit_content=True, on_closed=self.load_pets)
+            card = PetCardWindow(self.user, pet_id)
+            card.favorite_changed.connect(self.load_pets)
+            panel = show_form(self, card, 'КАРТОЧКА ПИТОМЦА', max_size=(680, 720), fit_content=True)
+            panel.closed.connect(self.petsTable.itemDelegate().reset_selection)
+            if card.is_owner():
+                panel.closed.connect(self.load_pets)
         except ValueError as error:
-            self.statusbar.showMessage('Ошибка: ' + str(error))
+            self.statusbar.showMessage('Ошибка: ' + str(error), 6000)
 
     def open_new_card(self):
-        show_form(self, PetCardWindow(self.user, None), 'НОВЫЙ ПИТОМЕЦ', max_size=(600, 720),
+        show_form(self, PetCardWindow(self.user, None), 'НОВЫЙ ПИТОМЕЦ', max_size=(680, 720),
                   fit_content=True, on_closed=self.load_pets)
 
     def check_pet_free(self, pet_id):
@@ -334,13 +592,17 @@ class CatalogWindow(QMainWindow):
         if pet is not None and pet.get('status') != 'свободен':
             raise ValueError(f"{pet['name']} сейчас {pet['status']}, заявку подать нельзя")
 
+    def ask_login(self):
+        """Гость не может подавать заявки: подсказываем, что делать"""
+        self.statusbar.showMessage('Чтобы оставить заявку, войдите или зарегистрируйтесь (кнопка «Войти»)', 6000)
+
     def open_rental(self):
         try:
             pet_id = self.get_selected_pet_id()
             self.check_pet_free(pet_id)
             show_form(self, RentalWindow(self.user, pet_id), 'ЗАЯВКА НА ОПЕКУ', max_size=(560, 760), fit_content=True)
         except ValueError as error:
-            self.statusbar.showMessage('Ошибка: ' + str(error))
+            self.statusbar.showMessage('Ошибка: ' + str(error), 6000)
 
     def open_adoption(self):
         try:
@@ -348,7 +610,7 @@ class CatalogWindow(QMainWindow):
             self.check_pet_free(pet_id)
             show_form(self, AdoptionWindow(self.user, pet_id), 'ЗАЯВКА НА УСЫНОВЛЕНИЕ', max_size=(560, 760), fit_content=True)
         except ValueError as error:
-            self.statusbar.showMessage('Ошибка: ' + str(error))
+            self.statusbar.showMessage('Ошибка: ' + str(error), 6000)
 
     def open_review(self):
         try:
@@ -357,7 +619,7 @@ class CatalogWindow(QMainWindow):
             if pet:
                 show_reviews(self, self.user, pet['shelter_id'])
         except ValueError as error:
-            self.statusbar.showMessage('Ошибка: ' + str(error))
+            self.statusbar.showMessage('Ошибка: ' + str(error), 6000)
 
     def open_shelter(self):
         swap_window(self, ShelterWindow(self.user))

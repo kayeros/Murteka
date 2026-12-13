@@ -1,13 +1,13 @@
 import sys
 import os
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QMainWindow, QSizePolicy
-from PyQt6.QtCore import QUrl
+from PyQt6.QtWidgets import QApplication, QMainWindow, QSizePolicy, QPushButton
+from PyQt6.QtCore import QUrl, QSize
+from PyQt6.QtWidgets import QListWidgetItem, QHBoxLayout, QVBoxLayout, QLabel, QWidget
 from PyQt6.QtGui import QIcon, QDesktopServices, QPixmap, QPainter, QColor, QPen, QPainterPath
 from PyQt6.QtCore import Qt
 import test_data
 from navigation import setup_navigation, swap_window
-from validators import check_no_special, check_not_empty
 from review import show_reviews  # Отзывы Вероники (панель поверх окна)
 from complaint import show_complaint  # Жалоба на приют (панель поверх окна)
 from catalog import CatalogWindow  # Чтобы вернуться назад
@@ -52,23 +52,98 @@ class SheltersWindow(QMainWindow):
     def __init__(self, user):
         super().__init__()
         uic.loadUi('shelters_catalog.ui', self)
+        self.centralwidget.setMinimumHeight(0)
+        self.infoCard.setMinimumWidth(0)
 
         # Подключаем стили
         if os.path.exists('style.qss'):
             with open('style.qss', encoding='utf-8') as f:
                 self.setStyleSheet(f.read())
 
-        # Список приютов всегда одной ширины, а длинное название приюта справа
-        # переносится на вторую строку и не растягивает правую карточку
-        self.sheltersList.setFixedWidth(320)
+        self.emptyResults = QLabel('Приюты не найдены. Попробуйте другое название.')
+        self.emptyResults.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.emptyResults.setWordWrap(True)
+        self.horizontalLayout_3.addWidget(self.emptyResults, 1)
+        self.searchEdit.setClearButtonEnabled(True)
+        self.searchEdit.setPlaceholderText('Поиск по названию приюта')
+        self.sheltersList.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        summary = QWidget()
+        summary.setObjectName('shelterSummary')
+        summary.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        metrics = QHBoxLayout(summary)
+        metrics.setContentsMargins(4, 9, 4, 9)
+        summary.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        metrics.setSpacing(0)
+        self.statusCounts = {}
+        for status, title in (('свободен', 'Ищут дом'), ('на опеке', 'На опеке'),
+                              ('усыновлён', 'Нашли дом')):
+            column = QVBoxLayout()
+            column.setSpacing(2)
+            number = QLabel()
+            number.setObjectName('shelterNumber')
+            number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            caption = QLabel(title)
+            caption.setObjectName('shelterCaption')
+            caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            column.addWidget(number)
+            column.addWidget(caption)
+            metrics.addLayout(column, 1)
+            self.statusCounts[status] = number
+        self.verticalLayout_6.insertWidget(3, summary)
+        self.shelterLogo.setScaledContents(True)
+        self.verticalLayout_3.removeWidget(self.shelterInfo)
+        self.verticalLayout_6.insertWidget(1, self.shelterInfo)
+        self.shelterInfo.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.shelterNameLabel_2.setTextFormat(Qt.TextFormat.PlainText)
+        self.shelterInfo.setTextFormat(Qt.TextFormat.PlainText)
+        self.contactsLabel.setText('Контакты')
+        self.contactsLabel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.shelterInfo.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.verticalLayout_6.insertStretch(self.verticalLayout_6.indexOf(summary), 1)
+        self.verticalLayout_3.setAlignment(self.phoneBtn, Qt.AlignmentFlag.AlignLeft)
+        self.phoneBtn.setCursor(Qt.CursorShape.PointingHandCursor)
+        icons = ('vk_icon.png', 'telegram_logo.png', 'wondicon-ui-free-website_111210.png')
+        self.contactButtons = (self.vkBtn, self.tgBtn, self.siteBtn)
+        for i, button in enumerate(self.contactButtons):
+            self.linksLayout.setColumnStretch(i, 1)
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+            button.setProperty('contact', True)
+            column = QVBoxLayout(button)
+            column.setContentsMargins(2, 4, 2, 4)
+            column.setSpacing(4)
+            column.addStretch()
+            icon = QIcon(os.path.join('images', icons[i])).pixmap(48, 48)
+            painter = QPainter(icon)
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+            painter.fillRect(icon.rect(), QColor('#2E659C'))
+            painter.end()
+            button.setIcon(QIcon())
+            button.setText('')
+            button.symbol = QLabel()
+            button.symbol.setPixmap(icon)
+            button.symbol.setScaledContents(True)
+            button.title = QLabel(('ВКонтакте', 'Telegram', 'Сайт')[i])
+            button.detail = QLabel()
+            button.detail.setObjectName('contactDetail')
+            for label in (button.symbol, button.title, button.detail):
+                label.setTextFormat(Qt.TextFormat.PlainText)
+                label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                column.addWidget(label, alignment=Qt.AlignmentFlag.AlignHCenter)
+            column.addStretch()
+        self.phoneBtn.clicked.connect(self.copy_phone)
+        for index in range(self.actionsLayout.count()):
+            self.actionsLayout.setStretch(index, 1)
+        self.complaintBtn.setVisible(user['role'] != 'guest')
+        self.adapt_card()
         self.shelterNameLabel_2.setWordWrap(True)
         self.shelterNameLabel_2.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
         # Правая часть - белая карточка. Высота текста постоянная,
         # чтобы кнопки не прыгали при смене приюта
         self.infoCard.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.shelterNameLabel_2.setFixedHeight(76)
-        self.shelterNameLabel_2.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
+        self.shelterNameLabel_2.setMinimumHeight(0)
+        self.shelterNameLabel_2.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.verticalLayout_3.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self.shelterInfo.setWordWrap(True)
 
@@ -90,20 +165,22 @@ class SheltersWindow(QMainWindow):
         self.btnShelters.setChecked(True)
 
         # Загружаем список приютов
-        self.load_shelters()
 
-        # Подключаем клик по списку к функции показа информации
-        self.sheltersList.itemClicked.connect(self.show_shelter_info)
         # стрелки вверх/вниз меняют строку, и карточка справа обновляется сразу
         self.sheltersList.currentRowChanged.connect(lambda _row: self.show_shelter_info(None))
+        self.chatBtn = QPushButton('Написать')
+        self.chatBtn.setObjectName('chatBtn')
+        self.chatBtn.setMinimumHeight(self.allPetsBtn.minimumHeight())
+        self.chatBtn.clicked.connect(self.open_chat)
+        self.actionsLayout.addWidget(self.chatBtn, 1)
+        self.chatBtn.hide()
+        self.load_shelters()
         ArrowsForList(self.searchEdit, self.sheltersList)  # стрелки работают и из поля поиска
         add_host_shortcut(self, 'Ctrl+F', lambda: focus_search(self.searchEdit))
-        hand(self.shelterLogo)
+        hand(self.sheltersList.viewport())
         self.sheltersList.setFocus()
 
-        # Поиск: по Enter. Если поле очистили - возвращаем полный список
-        self.searchEdit.returnPressed.connect(self.search_shelters)
-        self.searchEdit.textChanged.connect(self.on_search_changed)
+        self.searchEdit.textChanged.connect(lambda text: self.load_shelters(text.strip().lower()))
 
         # Подключаем кнопку "Оставить отзыв"
         self.reviewBtn.clicked.connect(self.open_review)
@@ -116,30 +193,17 @@ class SheltersWindow(QMainWindow):
 
         # Боковое меню (Главная, Мои заявки, Питомцы, Кабинет...) и кнопка "Выйти"
         setup_navigation(self)
+        self.header.setText("Приюты")
+        self.countLabel.setText(str(self.sheltersList.count()))
 
         # Кнопки контактов открывают ссылку в браузере
         for button in (self.vkBtn, self.tgBtn, self.siteBtn):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(lambda _checked=False, b=button: self.open_contact(b))
 
-    def on_search_changed(self, text):
-        """Когда поле поиска очищено - показываем все приюты"""
-        if not text.strip():
-            self.load_shelters()
-
-    def search_shelters(self):
-        """Поиск приюта по названию (по нажатию Enter)"""
-        try:
-            text = self.searchEdit.text().strip()
-            check_not_empty(text, 'Ошибка: введите название приюта для поиска')
-            check_no_special(text, 'Поиск', extra='-')
-            self.load_shelters(text.lower())
-            if self.sheltersList.count() == 0:
-                self.statusbar.showMessage('Приюты не найдены')
-            else:
-                self.statusbar.showMessage(f'Найдено: {self.sheltersList.count()}')
-        except ValueError as error:
-            self.statusbar.showMessage(str(error))
+    @staticmethod
+    def display_name(shelter):
+        return shelter['name'].removeprefix('Приют ').strip().removeprefix('«').removesuffix('»')
 
     def load_shelters(self, search=''):
         """Загружает список приютов (можно с фильтром по названию) в QListWidget"""
@@ -151,25 +215,30 @@ class SheltersWindow(QMainWindow):
 
         for shelter in sorted(shelters, key=self.rating_order):
             ratings = self.shelter_ratings(shelter['id'])
-            title = shelter['name']
-            if ratings:
-                title += f'   ★ {sum(ratings) / len(ratings):.1f}'
-            # Добавляем название в список
-            self.sheltersList.addItem(title)
+            title = self.display_name(shelter)
+            score = f'   ·   {sum(ratings) / len(ratings):.1f}' if ratings else ''
+            item = QListWidgetItem(title + score)
+            item.setToolTip(shelter['name'] + score)
+            item.setIcon(QIcon(shelter.get('photo') or 'images/logo.png'))
+            self.sheltersList.addItem(item)
             # Запоминаем ID
             self.shelter_ids.append(shelter['id'])
 
+        if hasattr(self, 'countLabel'):
+            self.countLabel.setText(str(len(shelters)))
+            self.statusbar.clearMessage()
+        self.emptyResults.setVisible(not shelters)
+        self.infoCard.setVisible(bool(shelters))
         # Ничего не найдено - очищаем правую карточку, чтобы не висел прошлый приют
         if self.sheltersList.count() == 0:
             self.shelterNameLabel_2.setText('')
-            self.phoneLabel.setText('')
+            self.phoneBtn.setText('')
             self.ratingLabel.setText('')
             self.shelterLogo.clear()
 
         # Если есть приюты, автоматически выбираем первый
         if self.sheltersList.count() > 0:
             self.sheltersList.setCurrentRow(0)
-            self.show_shelter_info(self.sheltersList.item(0))
 
     @staticmethod
     def shelter_ratings(shelter_id):
@@ -191,56 +260,107 @@ class SheltersWindow(QMainWindow):
             return
         row = self.shelter_ids.index(shelter_id)
         self.sheltersList.setCurrentRow(row)
-        self.show_shelter_info(self.sheltersList.item(row))
+
+    def open_chat(self):
+        from messages import open_chat
+        row = self.sheltersList.currentRow()
+        if row >= 0:
+            open_chat(self, self.shelter_ids[row])
 
     def show_shelter_info(self, item):
         """Показывает информацию о выбранном приюте в правой карточке"""
         row = self.sheltersList.currentRow()
-        if row == -1: return
+        if row == -1:
+            self.chatBtn.hide()
+            return
 
+        from messages import can_chat
+        self.chatBtn.setVisible(can_chat(self.user, self.shelter_ids[row]))
         shelter_id = self.shelter_ids[row]
         shelter = test_data.find_by_id(test_data.USERS, shelter_id)
 
         if shelter:
             # 1. Название и телефон
-            self.shelterNameLabel_2.setText(shelter['name'])
+            self.shelterNameLabel_2.setText(self.display_name(shelter))
+            pets = [p for p in test_data.PETS if p['shelter_id'] == shelter_id and not p.get('archived')]
+            count = len(pets)
+            for status, number in self.statusCounts.items():
+                number.setText(str(sum(p['status'] == status for p in pets)))
+            self.allPetsBtn.setText(f'Питомцы  ·  {count}')
+            self.complaintBtn.setVisible(self.user['role'] != 'guest' and self.user.get('id') != shelter_id)
             self.shelterInfo.setText(shelter.get('about') or 'Описание пока не добавлено')
-            self.phoneLabel.setText(f"Тел: {shelter['phone']}")
+            phone = shelter.get('phone') or 'Телефон не указан'
+            digits = ''.join(c for c in phone if c.isdigit())
+            if len(digits) == 11 and digits[0] in '78':
+                phone = f'+7 ({digits[1:4]}) {digits[4:7]}-{digits[7:9]}-{digits[9:]}'
+            self.phoneBtn.setText(phone)
+            self.phoneBtn.setProperty('number', phone)
+            self.phoneBtn.setEnabled(bool(shelter.get('phone')))
+            self.phoneBtn.setToolTip(phone + ' · Скопировать номер' if shelter.get('phone') else phone)
 
             self.show_contacts(shelter)
 
-            # 2. Считаем средний рейтинг
-            ratings = [r['rating'] for r in test_data.REVIEWS if r['shelter_id'] == shelter_id]
-            if ratings:
-                avg = sum(ratings) / len(ratings)
-                self.ratingLabel.setText(f"Рейтинг: {avg:.1f} ★")
-            else:
-                self.ratingLabel.setText("Рейтинг: нет отзывов")
+            reviews = [r for r in test_data.REVIEWS if r['shelter_id'] == shelter_id]
+            n = len(reviews)
+            avg = sum(r['rating'] for r in reviews) / n if n else 0
+            score = f'{avg:.1f}'.removesuffix('.0').replace('.', ',')
+            self.ratingLabel.setText(f'Рейтинг  {score} из 5' if n else 'Пока нет оценок')
+            self.reviewBtn.setText(f'Отзывы  ·  {n}')
+            pixmap = QPixmap(shelter.get('photo') or '')
+            self.shelterLogo.setPixmap(square_logo(pixmap if not pixmap.isNull() else QPixmap('images/logo.png')))
 
-            # 3. Загружаем логотип
-            logo_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shelter_photos', f"shelter_{shelter['id']}.png")
-            if os.path.exists(logo_file):
-                pixmap = QPixmap(logo_file)
-                self.shelterLogo.setPixmap(square_logo(pixmap))
-            else:
-                self.shelterLogo.setText("Нет логотипа")
+    def copy_phone(self):
+        QApplication.clipboard().setText(self.phoneBtn.property('number'))
+        from PyQt6.QtWidgets import QToolTip
+        QToolTip.showText(self.phoneBtn.mapToGlobal(self.phoneBtn.rect().center()), 'Номер скопирован', self.phoneBtn)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'infoCard'):
+            self.adapt_card()
+
+    def adapt_card(self):
+        compact = self.width() < 1160
+        scale = getattr(self, "ui_scale", 1.0)
+        self.linksLayout.setSpacing(8 if compact else 12)
+        for button in self.contactButtons:
+            side = round(23 * scale)
+            button.symbol.setFixedSize(side, side)
+            button.setFixedHeight(round((88 if self.height() >= 730 else 64) * scale))
+        self.fit_contacts()
+        self.sheltersList.setFixedWidth(260 if compact else round(320 * scale))
+        icon = round((32 if compact else 38) * scale)
+        self.sheltersList.setIconSize(QSize(icon, icon))
+        side = 94 if compact else round(124 * scale)
+        self.horizontalLayout_2.setSpacing(14 if compact else 20)
+        self.shelterLogo.setFixedSize(side, side)
+        self.actionsLayout.setSpacing(6 if compact else 12)
+        margin = 14 if compact or self.height() < 720 else 28
+        self.verticalLayout_6.setContentsMargins(margin, margin, margin, margin)
+        self.verticalLayout_6.setSpacing(10 if margin == 14 else 16)
+
+    def fit_contacts(self):
+        scale = getattr(self, 'ui_scale', 1)
+        full = self.width() >= 1160 and self.height() >= 730
+        for button in self.contactButtons:
+            value = button.detail.text()
+            button.setAccessibleName(button.title.text() + ' ' + value)
+            button.detail.setVisible(full and button.detail.fontMetrics().horizontalAdvance(value)
+                                     < (self.width() - 580 * scale) / 3 - 40)
 
     def show_contacts(self, shelter):
-        """Подписывает кнопки контактов адресами выбранного приюта"""
-        folder = os.path.dirname(os.path.abspath(__file__))
-        contacts = (
-            (self.vkBtn, 'ВКонтакте', 'vk', 'images/vk_icon.png', 'vk.com/', 'https://vk.com/'),
-            (self.tgBtn, 'Telegram', 'telegram', 'images/telegram_logo.png', '@', 'https://t.me/'),
-            (self.siteBtn, 'Сайт', 'site', 'images/wondicon-ui-free-website_111210.png', '', 'https://'),
-        )
-        for button, title, key, icon, shown, prefix in contacts:
+        for button, key, shown, prefix in (
+            (self.vkBtn, 'vk', 'vk.com/', 'https://vk.com/'),
+            (self.tgBtn, 'telegram', '@', 'https://t.me/'),
+            (self.siteBtn, 'site', '', 'https://'),
+        ):
             value = shelter.get(key, '').strip().lstrip('@')
             url = value if value.startswith('http') else prefix + value
-            button.setIcon(QIcon(os.path.join(folder, icon)))
-            button.setText(f"{title}\n{shown + value if value else 'не указано'}")
+            button.detail.setText(shown + value if value else 'Не указано')
             button.setProperty('url', url if value else '')
-            button.setToolTip(url if value else '')
+            button.setToolTip(url if value else 'Не указано')
             button.setEnabled(bool(value))
+        self.fit_contacts()
 
     def open_contact(self, button):
         url = button.property('url')
@@ -257,9 +377,12 @@ class SheltersWindow(QMainWindow):
 
     def open_complaint(self):
         """Открывает форму жалобы на выбранный приют панелью поверх окна"""
+        if self.user['role'] == 'guest':
+            self.statusbar.showMessage('Жаловаться могут только зарегистрированные пользователи: войдите в аккаунт', 6000)
+            return
         row = self.sheltersList.currentRow()
         if row == -1:
-            self.statusbar.showMessage('Выберите приют в списке')
+            self.statusbar.showMessage('Выберите приют в списке', 6000)
             return
         show_complaint(self, self.user, self.shelter_ids[row])
 
@@ -267,7 +390,7 @@ class SheltersWindow(QMainWindow):
         """Открывает каталог с питомцами выбранного приюта"""
         row = self.sheltersList.currentRow()
         if row == -1:
-            self.statusbar.showMessage('Выберите приют в списке')
+            self.statusbar.showMessage('Выберите приют в списке', 6000)
             return
         shelter_id = self.shelter_ids[row]
         swap_window(self, CatalogWindow(self.user, shelter_id))

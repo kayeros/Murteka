@@ -17,11 +17,17 @@ class RegisterWindow(QWidget):
             self.setStyleSheet(f.read())
         uic.loadUi("register.ui", self)
         self.login_window = login_window
+        self.shelterRadio.toggled.connect(self.update_name_field)
+        self.update_name_field(self.shelterRadio.isChecked())
         self.registerBtn.clicked.connect(self.register)
         self.backBtn.clicked.connect(self.back)
         # Enter фиксирует поле, второй Enter переходит дальше (на последнем - регистрирует)
         self.enter_flow = EnterFlow([self.loginEdit, self.nameEdit, self.phoneEdit,
                                      self.passwordEdit, self.password2Edit], on_last=self.register)
+
+    def update_name_field(self, shelter):
+        self.label_3.setText('Название' if shelter else 'Имя')
+        self.nameEdit.setPlaceholderText('Название приюта' if shelter else 'Ваше имя')
 
     def has_input(self):
         phone_digits = ''.join(c for c in self.phoneEdit.text()[2:] if c.isdigit())
@@ -40,7 +46,7 @@ class RegisterWindow(QWidget):
     def on_escape(self):
         """Вызывается панелью (overlay): True - Esc обработан (поля очищены).
         Если поля уже пустые, возвращаем False и панель закрывается."""
-        if not self.has_input():
+        if not self.registerBtn.isEnabled() or not self.has_input():
             return False
         self.clear_fields()
         return True
@@ -56,6 +62,7 @@ class RegisterWindow(QWidget):
         self.close()
 
     def register(self):
+        if not self.registerBtn.isEnabled(): return
         try:
             login = self.loginEdit.text().strip()
             name = self.nameEdit.text().strip()
@@ -107,7 +114,14 @@ class RegisterWindow(QWidget):
             })
 
             self.errorLabel.setStyleSheet('color: green;')
-            self.errorLabel.setText('Готово! Теперь войдите')
+            self.errorLabel.setText('Теперь можно войти с вашим логином и паролем.')
+            self.registerBtn.setEnabled(False)
+            self.registerBtn.setText('Аккаунт создан')
+            self.backBtn.setText('К входу')
+            if self.login_window:
+                self.login_window.loginEdit.setText(login)
+                self.login_window.passwordEdit.clear()
+                self.login_window.errorLabel.clear()
 
         except ValueError as error:
             self.errorLabel.setStyleSheet("QLabel {color: red;}")

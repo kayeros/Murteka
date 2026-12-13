@@ -4,7 +4,7 @@
 Окну нужен атрибут self.user (задаётся ДО вызова setup_navigation).
 """
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QStackedWidget, QApplication, QPushButton, QLabel, QHBoxLayout, QVBoxLayout, QWidget
 
 # окна, на которые уже ушли, держим в списке, чтобы Python не удалил их посреди обработки клика
 _alive = []
@@ -56,6 +56,7 @@ def unify_layout(window):
     central = getattr(window, 'centralwidget', None)
     if central is None:
         return
+    window.setMinimumHeight(650)
     sidebar = getattr(window, 'sidebarFrame', None)
     if sidebar is not None:
         sidebar.setFixedWidth(260)
@@ -89,12 +90,60 @@ def unify_layout(window):
             root.addWidget(content, 1)
 
 
-def swap_window(old, new):
-    """Показывает new на месте old: то же положение, размер и состояние окна. old закрывается.
+def show_centered(window, previous=None):
+    """При смене формы сохраняем монитор и режим, но у каждой формы свой размер."""
+    screen = previous.screen() if previous is not None else window.screen()
+    window.setScreen(screen)
+    window.ensurePolished()
+    window.layout().activate()
+    window.winId()  # создаём системную рамку до расчёта позиции
+    area = screen.availableGeometry()
+    margins = window.windowHandle().frameMargins()
+    window.resize(window.size().boundedTo(area.marginsRemoved(margins).size()))
+    frame = window.frameGeometry()
+    frame.moveCenter(area.center())
+    window.move(max(area.left(), frame.left()), max(area.top(), frame.top()))
+    if previous is not None and previous.isFullScreen():
+        window.showFullScreen()
+    elif previous is not None and previous.isMaximized():
+        window.showMaximized()
+    else:
+        window.show()
 
-    Так переход между разделами выглядит как смена страницы в одном окне,
-    а не как появление нового окна.
-    """
+
+class Workspace(QStackedWidget):
+    """Одно системное окно на сеанс. Страницы создаются при первом посещении."""
+    def __init__(self, catalog):
+        super().__init__()
+        self.pages = {}
+        self.resize(catalog.size())
+        self.setMinimumSize(1000, 650)
+        self.display(catalog)
+
+    def display(self, page):
+        key = 'favorites' if getattr(page, 'favorites_only', False) else type(page)
+        previous = self.pages.get(key)
+        if previous is not page:
+            self.addWidget(page)
+            self.pages[key] = page
+            page.menu_buttons = [b for b in page.sidebarFrame.findChildren(QPushButton) if b.isCheckable()]
+            page.active_menu_button = next((b for b in page.menu_buttons if b.isChecked()), None)
+        for button in page.menu_buttons:
+            button.setChecked(button is page.active_menu_button)
+        self.setCurrentWidget(page)
+        self.setWindowTitle(page.windowTitle())
+        if previous is not None and previous is not page:
+            self.removeWidget(previous)
+            previous.deleteLater()
+
+
+def swap_window(old, new):
+    host = old.window()
+    if isinstance(host, Workspace):
+        host.display(new)
+        return
+
+    # Для самостоятельно открытых форм сохраняем положение и режим окна.
     if old.isMaximized():
         new.showMaximized()
     elif old.isFullScreen():
@@ -109,17 +158,27 @@ def swap_window(old, new):
 
 
 def apply_role_menu(window):
-    """Показывает в боковом меню только пункты, доступные роли пользователя.
-
-    Приют: «Питомцы» и «Кабинет приюта» (заявки - вкладки внутри кабинета).
-    Пользователь: «Мои заявки» и «Профиль» (без «Питомцы»).
-    «Входящие заявки» скрыты у всех: это то же окно, что и кабинет.
-    Нужно во всех окнах: в .ui-файлах присутствуют все кнопки сразу.
-    """
+    """Показывает разделы выбранной роли."""
+    if window.user['role'] == 'guest':
+        # гость видит только «Главная» и «Приюты»; вместо «Выйти» - «Войти»
+        for name in ('btnMyPets', 'btnMyApplications', 'btnRequests', 'btnStats'):
+            btn = getattr(window, name, None)
+            if btn is not None:
+                btn.setVisible(False)
+        logout_btn = getattr(window, 'logoutBtn', None)
+        if logout_btn is not None:
+            logout_btn.setText('Войти')
+        return
     is_shelter = window.user['role'] == 'shelter'
-    hidden = ('btnMyApplications', 'btnRequests') if is_shelter else ('btnMyPets', 'btnRequests')
+    hidden = ('btnMyApplications',) if is_shelter else ('btnMyPets', 'btnRequests')
     if not is_shelter:
-        # у обычного пользователя вместо «Кабинета приюта» - его «Профиль» (то же окно)
+        from catalog import favorite_icon
+        window.btnFavorites = QPushButton('Избранное')
+        window.btnFavorites.setCheckable(True)
+        window.btnFavorites.setIcon(favorite_icon())
+        window.verticalLayout.insertWidget(window.verticalLayout.indexOf(window.btnMyApplications)+1,
+                                           window.btnFavorites)
+        window.btnFavorites.clicked.connect(lambda: go(window, 'btnFavorites'))
         stats_btn = getattr(window, 'btnStats', None)
         if stats_btn is not None:
             stats_btn.setText('Профиль')
@@ -129,10 +188,60 @@ def apply_role_menu(window):
             btn.setVisible(False)
 
 
+    update_request_count(window)
+
+
+def update_request_count(window):
+    from applications import records
+    shelter = window.user['role'] == 'shelter'
+    button = window.btnRequests if shelter else window.btnMyApplications
+    count = sum(r['status'] == 'ожидает' for _, r, _ in records(window.user))
+    title = 'Входящие' if shelter else 'Мои заявки'
+    button.setText(f'{title}  ·  {count}' if count else title)
+    button.setToolTip(f'На рассмотрении: {count}')
+    button.setVisible(True)
+
+
+def prepare_header(window):
+    # В списках заголовок и действия занимают всю ширину над поиском.
+    if hasattr(window, 'gridLayout_3') and hasattr(window, 'petsTable'):
+        row = window.horizontalLayout_6
+        window.gridLayout_3.removeItem(row)
+        window.gridLayout_3.addLayout(row, 0, 0, 1, 2)
+    else:
+        window.verticalLayout_7.setContentsMargins(9, 10, 9, 8)
+        window.verticalLayout_7.removeWidget(window.header)
+        row = QHBoxLayout()
+        row.addWidget(window.header)
+        window.verticalLayout_7.insertLayout(0, row)
+    window.header.setStyleSheet('padding:0;')
+    window.header.setFixedHeight(72)
+    if hasattr(window, 'petsTable') or hasattr(window, 'sheltersList'):
+        window.countLabel = QLabel()
+        window.countLabel.setFixedHeight(26)
+        window.countLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        window.countLabel.setStyleSheet('background:#E4EEFA;color:#255B91;border-radius:10px;padding:3px 9px;')
+        row.addWidget(window.countLabel)
+    row.addStretch()
+    window.headerActions = QHBoxLayout()
+    row.addLayout(window.headerActions)
+    window.headerTools = QHBoxLayout()
+    row.addLayout(window.headerTools)
+    bar = window.statusBar()
+    bar.hide()
+    bar.setSizeGripEnabled(False)
+    bar.messageChanged.connect(lambda text: bar.setVisible(bool(text)))
+
+
 def setup_navigation(window):
     """Подключает кнопки бокового меню и кнопку «Выйти» (если они есть в окне)."""
     unify_layout(window)
+    prepare_header(window)
     apply_role_menu(window)
+    from inbox import install_tools
+    install_tools(window)
+    from sizing import WindowScale
+    window.scaling = WindowScale(window)
     for name in ('btnCatalog', 'btnShelters', 'btnMyPets',
                  'btnMyApplications', 'btnRequests', 'btnStats'):
         btn = getattr(window, name, None)
@@ -151,47 +260,87 @@ def setup_navigation(window):
 
 
 def go(window, button_name):
-    """Открывает окно, соответствующее кнопке меню, и закрывает текущее."""
+    """Переключает раздел и обновляет его данные."""
     # импорты внутри функции: окна импортируют этот модуль, иначе будет циклический импорт
     from catalog import CatalogWindow
     from shelters_cat import SheltersWindow
     from my_pets import MyPetsWindow
     from shelter import ShelterWindow
+    from applications import ApplicationsWindow
 
+    host = window.window()
+    pages = host.pages if isinstance(host, Workspace) else {}
+    if button_name == 'btnFavorites':
+        if window.user['role'] != 'user':
+            return
+        if isinstance(host, Workspace):
+            catalog = pages.get('favorites')
+            if catalog is None:
+                catalog = CatalogWindow(window.user, favorites_only=True)
+            window.btnFavorites.setChecked(window is catalog)
+        else:
+            catalog = window if isinstance(window, CatalogWindow) else CatalogWindow(window.user)
+        catalog.btnCatalog.setChecked(False)
+        catalog.favorites.setChecked(True)
+        catalog.reset_filters()
+        if catalog is not window:
+            refresh_menu(catalog)
+            swap_window(window, catalog)
+        return
     if button_name == 'btnCatalog':
         target = CatalogWindow
     elif button_name == 'btnShelters':
         target = SheltersWindow
     elif button_name == 'btnMyPets':
         target = MyPetsWindow
-    else:  # «Мои заявки», «Входящие заявки», «Кабинет приюта» - это одно окно
+    elif button_name in ('btnMyApplications', 'btnRequests'):
+        target = ApplicationsWindow
+    else:
         target = ShelterWindow
 
-    # кнопка меню checkable: повторный клик по текущему разделу не должен снимать подсветку
-    if isinstance(window, target):
-        # кабинет и входящие заявки - одно окно: просто переключаем раздел внутри него
-        if hasattr(window, 'set_active_menu') and button_name in ('btnStats', 'btnRequests', 'btnMyApplications'):
-            if button_name in ('btnRequests', 'btnMyApplications'):
-                window.show_requests()
-            else:
-                window.set_active_menu('btnStats')
-            return
+    if isinstance(window, target) and not getattr(window, 'favorites_only', False):
         # «Главная» из каталога, отфильтрованного по приюту, возвращает полный список
-        if button_name == 'btnCatalog' and getattr(window, 'shelter_filter', None) is not None:
-            window.reset_shelter_filter()
+        if button_name == 'btnCatalog' and (window.shelter_filter is not None or window.favorites.isChecked()):
+            window.favorites.setChecked(False)
+            window.reset_filters()
         btn = getattr(window, button_name, None)
         if btn is not None and btn.isCheckable():
-            btn.setChecked(not btn.isChecked())
+            btn.setChecked(True)
         return
 
-    # «Питомцы» есть только у приюта
+    # «Питомцы» есть только у приюта; гостю закрыты и «Питомцы», и кабинет/заявки
     if target is MyPetsWindow and window.user['role'] != 'shelter':
         return
+    if target in (ShelterWindow, ApplicationsWindow) and window.user['role'] == 'guest':
+        return
 
-    new_window = target(window.user)
-    if button_name in ('btnRequests', 'btnMyApplications') and hasattr(new_window, 'show_requests'):
-        new_window.show_requests()
+    new_window = pages.get(target)
+    if new_window is None:
+        new_window = target(window.user)
+    else:
+        refresh_menu(new_window)
+        if target is CatalogWindow:
+            new_window.btnCatalog.setChecked(True)
+            new_window.favorites.setChecked(False)
+            new_window.reset_filters()
+        elif target is ApplicationsWindow:
+            new_window.load_all()
+        elif target is MyPetsWindow:
+            new_window.load_pets()
+        elif target is SheltersWindow:
+            new_window.load_shelters(new_window.searchEdit.text().strip().lower())
+        else:
+            new_window.refresh_summary()
     swap_window(window, new_window)
+
+
+def refresh_menu(page):
+    page.shelterNameLabel.setText(page.user['name'])
+    if page.user['role'] != 'guest':
+        update_request_count(page)
+        page.refresh_chat()
+    if hasattr(page, 'btnFavorites') and not hasattr(page, 'favorites'):
+        page.btnFavorites.setChecked(False)
 
 
 def logout(window):
@@ -199,7 +348,7 @@ def logout(window):
     from login import LoginWindow
 
     login_window = LoginWindow()
-    login_window.show()
+    show_centered(login_window, window)
     _keep(login_window)
     for w in QApplication.topLevelWidgets():
         if w is not login_window and w.isVisible():

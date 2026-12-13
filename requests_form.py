@@ -7,6 +7,7 @@ from dialogs import show_warning, show_info
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import QPixmap
 import test_data
+import decisions
 from pet_card import (make_rounded_pixmap, make_placeholder_pixmap, age_text, BADGE,
                       PHOTO_W, PHOTO_H, put_shelter_logo)
 
@@ -110,9 +111,8 @@ class RequestFormWindow(QWidget):
         shelter = test_data.find_by_id(test_data.USERS, self.pet['shelter_id'])
         self.shelterName.setText(shelter['name'] if shelter else "Неизвестен")
         put_shelter_logo(self.verticalLayout, self.shelterName, shelter)
-        age = self.pet['age']
-        self.ageValue.setText(age_text(age) if isinstance(age, int) else str(age))
-        self.sexValue.setText('Девочка' if self.pet['sex'] == 'ж' else 'Мальчик')
+        self.ageValue.setText(test_data.pet_age(self.pet))
+        self.sexValue.setText({'ж': 'Девочка', 'м': 'Мальчик'}.get(self.pet['sex'], 'Не указан'))
         self.kindValue.setText(self.pet['kind'])
         self.breedValue.setText(self.pet['breed'] or '—')
         self.descLabel.setText(self.pet['description'] or 'Описания пока нет.')
@@ -165,6 +165,12 @@ class RequestFormWindow(QWidget):
         else:
             text = (self.request.get('reason') or '').strip()
 
+        submitted = self.request.get('submitted_on') or self.request.get('consent', {}).get('timestamp', '')[:10]
+        self.add_tile('Дата подачи', nice_date(submitted) if submitted else 'Не указана', row + 1, 0, span=2)
+        if self.request.get('decision_reason'):
+            self.add_tile('Причина отказа', self.request['decision_reason'], row + 2, 0, span=2)
+        if self.request.get('returned_on'):
+            self.add_tile('Дата возврата', nice_date(self.request['returned_on']), row + 2, 0, span=2)
         # комментарий заявителя (есть у заявки на усыновление)
         self.reqTextCaption.setVisible(bool(text))
         self.reqTextLabel.setVisible(bool(text))
@@ -203,21 +209,29 @@ class RequestFormWindow(QWidget):
 
     def withdraw_request(self):
         if self.is_shelter() or not self.still_pending(): return
-        self.request['status'] = 'отозвана'
+        decisions.set_status(self.request, 'отозвана')
         self.finish("Вы отозвали заявку.")
 
     def approve_request(self):
         if not self.is_shelter() or not self.still_pending(): return
-        if self.pet['status'] != 'свободен':
-            show_warning(self, "Питомец уже занят", f"{self.pet['name']} уже нашёл дом или находится на опеке.")
+        try:
+            decisions.approve(self.user, self.req_type, self.request)
+        except ValueError as error:
+            show_warning(self, 'Нельзя одобрить заявку', str(error))
             return
-        self.request['status'] = 'одобрено'
-        self.pet['status'] = 'на опеке' if self.req_type == 'rental' else 'усыновлён'
         self.finish("Заявка одобрена!")
 
     def reject_request(self):
         if not self.is_shelter() or not self.still_pending(): return
-        self.request['status'] = 'отклонено'
+        from PyQt6.QtWidgets import QInputDialog
+        reason, ok = QInputDialog.getMultiLineText(self, 'Отказ', 'Причина для заявителя')
+        if not ok:
+            return
+        try:
+            decisions.reject(self.user, self.request, reason)
+        except ValueError as error:
+            show_warning(self, 'Отказ не сохранён', str(error))
+            return
         self.finish("Заявка отклонена.")
 
 

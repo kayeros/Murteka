@@ -109,6 +109,21 @@ REVIEWS = [
 ]
 
 
+PAUSE_HINT = 'Питомец виден в каталоге, но приют временно не принимает новые заявки.'
+
+
+def pet_status_text(status):
+    return 'На паузе' if status == 'временно недоступен' else status.capitalize()
+
+
+MESSAGES = []
+
+
+def pet_age(pet):
+    unit = 'мес.' if pet.get('age_unit') == 'months' else 'г.'
+    return f"{pet['age']} {unit}"
+
+
 def find_by_id(table, item_id):
     # Ищет в списке словарь с нужным id. Если не нашёл, возвращает None
     for row in table:
@@ -193,7 +208,8 @@ def find_user_complaint(shelter_id, user_id):
 def add_complaint(shelter_id, user_id, reason, text):
     if find_user_complaint(shelter_id, user_id) is not None:
         raise ValueError('вы уже отправляли жалобу на этот приют')
-    COMPLAINTS.append({'id': next_id(COMPLAINTS), 'shelter_id': shelter_id,
+    from datetime import date
+    COMPLAINTS.append({'status': 'Новая', 'submitted_on': date.today().isoformat(), 'id': next_id(COMPLAINTS), 'shelter_id': shelter_id,
                        'user_id': user_id, 'reason': reason, 'text': text})
 
 

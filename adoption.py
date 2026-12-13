@@ -9,6 +9,7 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QLineEdit, QDateEdit,
     QComboBox, QCheckBox, QPushButton, QFormLayout, QDialog, QVBoxLayout, QHBoxLayout, QTextBrowser, QMessageBox)
 import test_data
+from guest import is_guest, ask_login
 
 ROOT = Path(__file__).resolve().parent
 CONSENT_VERSION = 'demo-2026-12-10'
@@ -163,13 +164,14 @@ class AdoptionWindow(QWidget):
         shelter = record(test_data.USERS, pet.get('shelter_id'))
         if shelter is None or shelter.get('role') != 'shelter':
             raise ValueError('приют питомца недоступен')
-        if pet.get('status') != 'свободен':
+        if pet.get('archived') or pet.get('status') != 'свободен':
             raise ValueError('питомец сейчас недоступен для передачи')
         return pet, shelter
 
     def show_pet_name(self):
         try:
-            user = valid_user(self.user)
+            # гость видит форму, но данных профиля у него нет
+            user = {} if is_guest(self.user) else valid_user(self.user)
             pet, shelter = self.available_pet()
             self.petLabel.setText(f"{pet['name']}\n{shelter['name']}")
             self.phoneEdit.setText(str(user.get('phone', '')))
@@ -242,6 +244,9 @@ class AdoptionWindow(QWidget):
             raise ValueError(message)
 
     def send(self):
+        if is_guest(self.user):
+            ask_login(self, 'отправить заявку на усыновление')
+            return
         try:
             if self.sent:
                 raise ValueError('заявка уже отправлена')
@@ -282,13 +287,15 @@ class AdoptionWindow(QWidget):
                        'Разрешение на содержание и обязанности по уходу подтверждены. Согласие на обработку данных получено отдельно.')
             rows.append({'id': max((r['id'] for r in rows), default=0) + 1,
                 'pet_id': pet['id'], 'user_id': user['id'], 'reason': summary, 'phone': phone, 'status': 'ожидает',
-                'applicant_name': name, 'birth_date': born.toString(Qt.DateFormat.ISODate), 'city': city,
+                'submitted_on': datetime.now().date().isoformat(), 'applicant_name': name, 'birth_date': born.toString(Qt.DateFormat.ISODate), 'city': city,
                 'housing': self.housingCombo.currentText(), 'care_confirmed': True, 'housing_confirmed': True,
                 'preliminary_confirmed': True, 'consent': {'accepted': True, 'version': CONSENT_VERSION,
                     'timestamp': datetime.now(timezone.utc).isoformat(), 'text': consent, 'shelter_id': shelter['id']}})
             self.sent = True
             self.sendBtn.setEnabled(False)
             self.notify('анкета передана приюту. Дождитесь ответа перед оформлением передачи.', True)
+            from request_events import submitted
+            submitted(self, rows[-1])
         except ERRORS as error:
             self.notify(str(error))
 

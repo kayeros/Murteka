@@ -184,6 +184,9 @@ def _find_host(parent):
     if parent is None:
         return None
     host = parent.window()
+    from navigation import Workspace
+    if isinstance(host, Workspace):
+        host = host.currentWidget()
     return host if host.isVisible() else None
 
 

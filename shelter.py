@@ -3,10 +3,10 @@ import os
 import shutil
 import re
 from PyQt6 import uic
-from PyQt6.QtWidgets import (QApplication, QMainWindow, QTableWidgetItem, QFileDialog, QHeaderView, QLabel,
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QFileDialog, QLabel,
                              QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout, QFrame,
                              QWidget, QStackedWidget, QSizePolicy, QMessageBox)
-from PyQt6.QtGui import QPixmap, QPainter, QPainterPath
+from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
 from navigation import setup_navigation
@@ -73,34 +73,6 @@ class ShelterWindow(QMainWindow):
             if hasattr(self, 'phoneEdit'): self.phoneEdit.setReadOnly(True)
             if hasattr(self, 'shelterInfo'): self.shelterInfo.setReadOnly(True)
 
-            if hasattr(self, 'approveBtn'):
-                self.approveBtn.clicked.connect(self.approve_request)
-            if hasattr(self, 'rejectBtn'):
-                self.rejectBtn.clicked.connect(self.reject_request)
-
-            if hasattr(self, 'openRequestBtn'):
-                self.openRequestBtn.clicked.connect(self.open_request_card)
-            if hasattr(self, 'requestsTable'):
-                self.requestsTable.cellDoubleClicked.connect(lambda *_: self.open_request_card())
-
-            if hasattr(self, 'refreshBtn1'):
-                self.refreshBtn1.clicked.connect(self.load_all)
-            if hasattr(self, 'refreshBtn2'):
-                self.refreshBtn2.clicked.connect(self.load_all)
-
-        # --- ЛОГИКА ДЛЯ ПОЛЬЗОВАТЕЛЯ ---
-        else:
-            if hasattr(self, 'refreshBtn2'):
-                self.refreshBtn2.clicked.connect(self.load_user_data)
-
-            # Подключаем кнопку "Открыть заявку" для пользователя
-            if hasattr(self, 'openRequestBtn'):
-                self.openRequestBtn.clicked.connect(self.open_request_card)
-            if hasattr(self, 'deleteBtn'):
-                self.deleteBtn.clicked.connect(self.withdraw_selected_request)
-            if hasattr(self, 'requestsTable'):
-                self.requestsTable.cellDoubleClicked.connect(lambda *_: self.open_request_card())
-
         # --- ФОТО И ГОРЯЧИЕ КЛАВИШИ ---
         # фото приюта / профиля: рука при наведении, клик открывает выбор фото
         if self.user['role'] == 'shelter':
@@ -108,52 +80,87 @@ class ShelterWindow(QMainWindow):
         else:
             clickable(self.pic, self.change_user_photo, 'Нажмите, чтобы сменить фото')
         add_host_shortcut(self, 'F5', self.load_all)  # обновить таблицы
-        add_host_shortcut(self, 'Ctrl+R', self.toggle_requests_tab)  # новые <-> рассмотренные
+        self.build_summary()
 
-    def toggle_requests_tab(self):
-        """Ctrl+R: переключает вкладки «Новые заявки» и «Рассмотренные»"""
-        tabs = getattr(self, 'tabWidget', None)
-        if tabs is None or not tabs.isVisible() or tabs.count() < 2:
-            return
-        tabs.setCurrentIndex(1 if tabs.currentIndex() == 0 else 0)
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'profileStack') and self.profileStack.currentIndex() == 0:
+            self.fit_profile()
 
-    def set_active_menu(self, name):
-        """Подсвечивает в меню нужный пункт (кабинет и заявки - это одно окно)."""
-        for n in ('btnStats', 'btnRequests', 'btnMyApplications'):
-            btn = getattr(self, n, None)
-            if btn is not None:
-                btn.setCheckable(True)
-                btn.setChecked(n == name)
+    def fit_profile(self):
+        scale = getattr(self, 'ui_scale', 1)
+        narrow = self.width() / scale < 1160
+        extra = 42 if narrow and self.user['role'] == 'shelter' else 0
+        self.profileWidget.setMaximumHeight(round((self.VIEW_HEIGHT + extra) * scale))
 
-    def show_requests(self):
-        """«Входящие заявки» (у пользователя «Мои заявки»): открываем вкладку с заявками и подсвечиваем пункт."""
-        self.set_active_menu('btnRequests' if self.user['role'] == 'shelter' else 'btnMyApplications')
-        if hasattr(self, 'tabWidget'):
-            self.tabWidget.setCurrentIndex(0)
-        if hasattr(self, 'requestsTable'):
-            self.requestsTable.setFocus()
+    def refresh_summary(self):
+        from applications import records, category
+        items = list(records(self.user))
+        counts = [sum(category(r) == index for _, r, _ in items) for index in (0, 1)]
+        keys = set(self.user.get('favorites', []))
+        pets = sum(not p.get('archived') and (p['id'] in keys if self.user['role'] == 'user'
+                   else p['shelter_id'] == self.user['id']) for p in test_data.PETS)
+        for i, count in enumerate([*counts, len(items), pets]):
+            button = self.summary.layout().itemAt(i).widget()
+            button.number.setText(str(count))
+            button.setAccessibleName(f'{button.caption.text()} — {count}')
+
+    @staticmethod
+    def summary_button(title):
+        button = QPushButton()
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        layout = QVBoxLayout(button)
+        layout.setContentsMargins(2, 6, 2, 6)
+        layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        layout.setSpacing(0)
+        button.number = QLabel()
+        button.number.setObjectName('metricNumber')
+        button.caption = QLabel(title)
+        button.caption.setObjectName('metricCaption')
+        for label in (button.number, button.caption):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            layout.addWidget(label)
+        return button
+
+    def build_summary(self):
+        from applications import ApplicationsWindow
+        from navigation import swap_window
+        self.summary = QWidget()
+        box = QHBoxLayout(self.summary)
+        box.setContentsMargins(0, 10, 0, 0)
+        box.setSpacing(12)
+        for index, title in ((0, 'На рассмотрении'), (1, 'Одобренные'), (3, 'Все заявки')):
+            btn = self.summary_button(title)
+            btn.clicked.connect(lambda _, tab=index: swap_window(self, ApplicationsWindow(self.user, tab)))
+            box.addWidget(btn)
+        is_user = self.user['role'] == 'user'
+        btn = self.summary_button('В избранном' if is_user else 'Питомцы')
+        btn.clicked.connect(self.btnFavorites.click if is_user else self.btnMyPets.click)
+        box.addWidget(btn)
+        self.refresh_summary()
+        self.summary.setObjectName('profileSummary')
+        self.verticalLayout_7.addWidget(self.summary)
+        self.verticalLayout_7.addStretch()
 
     def load_shelter_data(self):
         """Загружает данные для кабинета приюта"""
-        self.load_requests()
-        self.load_history()
         self.setup_shelter_profile_view()
 
     def load_user_data(self):
         """Загружает данные для профиля пользователя"""
-        self.load_user_requests()
-        self.load_user_history()
         self.setup_user_profile_view()
 
     # --- ПРОФИЛЬ ОБЫЧНОГО ПОЛЬЗОВАТЕЛЯ ---
     EDIT_FIELD = ("QLineEdit, QPlainTextEdit{background:#FFFFFF;border:2px solid #C4D1E1;border-radius:8px;"
                   "color:#2E659C;font-size:14px;font-weight:600;padding:4px 8px;}"
                   "QLineEdit:focus, QPlainTextEdit:focus{border:2px solid #2E659C;}")
-    CARD_STYLE = ("QFrame#contactCard{background:#F0F6FF;border:1px solid #CFE0F5;border-radius:12px;}"
+    CARD_STYLE = ("QFrame#contactCard{background:#F3F7FC;border:1px solid #E3ECF6;border-radius:12px;}"
                   "QFrame#contactCard QLabel{background:transparent;border:none;}")
     SAVE_BTN = "background-color:#2E659C;color:#FFFFFF;border-radius:8px;padding:6px 18px;"
-    VIEW_HEIGHT = 335   # высота визитки в режиме просмотра
-    MIN_HEIGHT = 290    # ниже нельзя: фото и две кнопки слева перестанут помещаться
+    VIEW_HEIGHT = 266   # высота визитки в режиме просмотра
+    MIN_HEIGHT = 248    # ниже нельзя: фото и две кнопки слева перестанут помещаться
     EDIT_HEIGHT = 480   # и с открытой формой (на весь экран её растягивать не нужно)
     EMPTY = '<span style="color:#A0AEC0;font-weight:600;">не указано</span>'
 
@@ -201,22 +208,6 @@ class ShelterWindow(QMainWindow):
             self._user_view_ready = True
         self.refresh_user_profile()
 
-    def fix_user_layout(self):
-        """В user_profile.ui всё стоит на жёстких координатах (окно не растягивается, вкладка с таблицей
-        обрезается снизу). Здесь вешаем нормальные layout'ы, чтобы всё подстраивалось под размер окна."""
-        # 2) страницы вкладок: содержимое растягивается вместе со вкладкой
-        for page, table in ((self.newRequests, self.requestsTable), (self.checkedRequests, self.historyTable)):
-            box = QVBoxLayout(page)
-            box.setContentsMargins(10, 10, 10, 10)
-            box.addWidget(table.parentWidget())
-
-        # 3) вкладка забирает всё свободное место под визиткой, а сама визитка не раздувается
-        self.tabWidget.setMinimumHeight(240)
-        self.tabWidget.setMaximumHeight(16777215)
-        self.tabWidget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.verticalLayout_7.setStretchFactor(self.profileWidget, 0)
-        self.verticalLayout_7.setStretchFactor(self.tabWidget, 1)
-
     # ---- сборка карточки ----
     CONTACT_ICONS = {'phone': 'images/icon-phone.png', 'email': 'images/icon-envelope.png', 'telegram': 'images/telegram_logo.png',
                      'vk': 'images/vk_icon.png', 'site': 'images/wondicon-ui-free-website_111210.png'}
@@ -227,7 +218,7 @@ class ShelterWindow(QMainWindow):
         card.setObjectName('contactCard')
         card.setStyleSheet(self.CARD_STYLE)
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(14, 8, 14, 8)
+        layout.setContentsMargins(12, 7, 12, 7)
         layout.setSpacing(2)
 
         head = QHBoxLayout()
@@ -236,11 +227,16 @@ class ShelterWindow(QMainWindow):
         if icon_path and os.path.exists(icon_path):
             icon_label = QLabel()
             icon_label.setFixedSize(16, 16)
-            icon_label.setPixmap(QPixmap(icon_path).scaled(
-                16, 16, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            image = QPixmap(icon_path)
+            if not image.isNull():
+                painter = QPainter(image)
+                painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+                painter.fillRect(image.rect(), QColor('#386DA2'))
+                painter.end()
+                icon_label.setPixmap(image.scaledToWidth(16, Qt.TransformationMode.SmoothTransformation))
             head.addWidget(icon_label)
-        title = QLabel(caption.upper())
-        title.setStyleSheet('color:#8A97A8;font-size:11px;font-weight:700;')
+        title = QLabel(caption)
+        title.setStyleSheet('color:#526E90;font-size:13px;font-weight:600;')
         head.addWidget(title)
         head.addStretch()
 
@@ -268,7 +264,6 @@ class ShelterWindow(QMainWindow):
 
     def build_user_profile_card(self):
         """Перестраивает визитку (окно общее с кабинетом приюта): просмотр + форма редактирования."""
-        self.fix_user_layout()
         # старые поля из .ui больше не нужны
         self.gridLayout.removeWidget(self.statsLabel)
         self.horizontalLayout_5.removeItem(self.gridLayout)
@@ -281,14 +276,14 @@ class ShelterWindow(QMainWindow):
         # ---------- страница 0: просмотр ----------
         view = QWidget()
         view_layout = QVBoxLayout(view)
-        view_layout.setContentsMargins(10, 6, 10, 6)
+        view_layout.setContentsMargins(6, 10, 12, 6)
         view_layout.setSpacing(6)
 
         self.viewName = QLabel()
         self.viewName.setStyleSheet(
-            'color:#2E659C;font-size:28px;font-weight:800;font-family:"Nunito";background:transparent;')
+            'color:#2E659C;font-size:24px;font-weight:800;font-family:"Nunito";background:transparent;')
         self.viewNick = QLabel()
-        self.viewNick.setStyleSheet('color:#F0745D;font-size:15px;font-weight:700;background:transparent;')
+        self.viewNick.setStyleSheet('color:#315C87;font-size:13px;font-weight:700;background:#EAF2FC;border-radius:10px;padding:3px 9px;')
         self.viewAbout = QLabel()
         self.viewAbout.setWordWrap(True)
         self.viewAbout.setStyleSheet('color:#3A4A5C;font-size:14px;background:transparent;')
@@ -305,13 +300,17 @@ class ShelterWindow(QMainWindow):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
 
-        view_layout.addWidget(self.viewName)
-        view_layout.addWidget(self.viewNick)
+        identity = QHBoxLayout()
+        identity.setSpacing(12)
+        identity.addWidget(self.viewName)
+        identity.addWidget(self.viewNick)
+        identity.addStretch()
+        view_layout.addLayout(identity)
         view_layout.addWidget(self.viewAbout)
         view_layout.addSpacing(4)
         view_layout.addLayout(grid)
-        view_layout.addSpacing(2)
-        view_layout.addWidget(self.statsLabel)
+        self.statsLabel.hide()
+        view_layout.insertStretch(0)
         view_layout.addStretch()
 
         # ---------- страница 1: редактирование ----------
@@ -371,7 +370,8 @@ class ShelterWindow(QMainWindow):
         # ---------- левая колонка: аватар и кнопки ----------
         self.pic.setMargin(0)
         self.pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.pic.setFixedSize(190, 190)
+        self.pic.setFixedSize(144, 144)
+        self.verticalLayout_10.setAlignment(self.pic, Qt.AlignmentFlag.AlignHCenter)
         # в style.qss у QLabel#pic есть margin-left: он съедал часть метки и фото обрезалось слева
         self.pic.setStyleSheet('margin:0;padding:0;border:none;background:transparent;')
         self.changeLogoBtn = QPushButton('Сменить фото')
@@ -388,7 +388,8 @@ class ShelterWindow(QMainWindow):
                 item.spacerItem().changeSize(20, 8, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self.editProfileBtn.setText('Редактировать профиль')
         self.editProfileBtn.setVisible(True)
-        self.verticalLayout_10.setSpacing(4)  # меньше воздуха между фото и кнопками -> карточка ниже
+        self.setup_profile_controls()
+        self.verticalLayout_10.setSpacing(6)  # меньше воздуха между фото и кнопками -> карточка ниже
         self.verticalLayout_10.addStretch(1)  # кнопки идут сразу под фото, а не разъезжаются
         self.profileWidget.setMinimumHeight(self.MIN_HEIGHT)
         self.profileWidget.setMaximumHeight(self.VIEW_HEIGHT)
@@ -400,6 +401,11 @@ class ShelterWindow(QMainWindow):
     # ---- показ данных ----
     CONTENT_MAX_WIDTH = 1500  # на очень широких экранах контент не растягивается бесконечно
 
+    def setup_profile_controls(self):
+        self.editProfileBtn.setFixedWidth(194)
+        self.changeLogoBtn.setFixedWidth(194)
+        self.changeLogoBtn.setFixedHeight(32)
+        self.editProfileBtn.setFixedHeight(34)
     def fit_to_window(self):
         """Окно подстраивается под любой размер экрана.
 
@@ -425,17 +431,18 @@ class ShelterWindow(QMainWindow):
 
         # 3) контент: занимает всё остальное
         self.contentWidget.setMinimumSize(0, 0)
+        self.profileWidget.setMinimumWidth(0)
         self.contentWidget.setMaximumSize(self.CONTENT_MAX_WIDTH, big)
         self.contentWidget.setSizePolicy(expanding, expanding)
-        self.tabWidget.setMinimumHeight(220)
-        self.tabWidget.setMaximumHeight(big)
-        self.tabWidget.setSizePolicy(expanding, expanding)
-
         # 4) новая корневая раскладка вместо блока с геометрией из .ui
         old_root = self.horizontalLayout_2.parentWidget()
         self.horizontalLayout_2.removeWidget(self.sidebarFrame)
         self.horizontalLayout_2.removeWidget(self.contentWidget)
         old_root.hide()
+        self.setObjectName('userProfile')
+        self.header.setText('Кабинет приюта' if self.user['role'] == 'shelter' else 'Мой профиль')
+        self.profileWidget.setStyleSheet('QWidget#profileWidget {background:white; border:1px solid #DCE5EF; border-radius:16px;}')
+
         outer = QHBoxLayout(self.centralwidget)
         outer.setContentsMargins(6, 6, 6, 6)
         outer.setSpacing(6)
@@ -447,11 +454,37 @@ class ShelterWindow(QMainWindow):
     def link_text(url, text):
         return f'<a href="{url}" style="color:#2E659C;text-decoration:none;">{text}</a>'
 
+    def display_phone(self):
+        phone = self.user['phone']
+        digits = re.sub(r'\D', '', phone)
+        if len(digits) == 11 and digits[0] in '78':
+            return f'+7 ({digits[1:4]}) {digits[4:7]}-{digits[7:9]}-{digits[9:]}'
+        return phone
+
     def refresh_user_profile(self):
         """Обновляет данные профиля и счётчики заявок (форму редактирования не трогает)"""
         path = self.current_avatar_path()
         is_placeholder = path.endswith('profile-placeholder.png')
-        self.pic.setPixmap(self.rounded_avatar(path, radius=0 if is_placeholder else 16))
+        if is_placeholder:
+            avatar = QPixmap(288, 288)
+            avatar.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(avatar)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor('#E6F0FC'))
+            painter.drawEllipse(10, 10, 268, 268)
+            painter.setPen(QColor('#285F96'))
+            font = QFont('Nunito')
+            font.setPixelSize(100)
+            font.setWeight(QFont.Weight.ExtraBold)
+            painter.setFont(font)
+            initials = ''.join(word[0] for word in self.user['name'].split()[:2]).upper()
+            painter.drawText(avatar.rect(), Qt.AlignmentFlag.AlignCenter, initials)
+            painter.end()
+            self.pic.setScaledContents(True)
+            self.pic.setPixmap(avatar)
+        else:
+            self.pic.setPixmap(self.rounded_avatar(path, size=144, radius=20))
 
         self.viewName.setText(self.user['name'])
         nick = self.user.get('nick', '')
@@ -463,35 +496,23 @@ class ShelterWindow(QMainWindow):
         tg = self.user.get('telegram', '')
         vk = self.user.get('vk', '')
         email = self.user.get('email', '')
-        self.contactValues['phone'].setText(self.user['phone'])
+        self.contactValues['phone'].setText(self.display_phone())
         self.contactValues['email'].setText(self.link_text(f'mailto:{email}', email) if email else self.EMPTY)
         self.contactValues['telegram'].setText(
             self.link_text(f'https://t.me/{tg}', f'@{tg}') if tg else self.EMPTY)
         self.contactValues['vk'].setText(
             self.link_text(f'https://vk.com/{vk}', f'vk.com/{vk}') if vk else self.EMPTY)
 
-        waiting = self.requestsTable.rowCount()
-        done = self.historyTable.rowCount()
-        self.statsLabel.setText(f"На рассмотрении: {waiting}   ·   Рассмотрено: {done}")
-        for page, count in ((self.newRequests, waiting), (self.checkedRequests, done)):
-            for label in page.findChildren(QLabel):
-                if label.text().startswith('Всего заявок'):
-                    label.setText(f"Всего заявок: {count}")
-
-        # у пользователя нет столбца «Действие», «Кто подал» - это подробности, «Инфо» - статус
-        for table in (self.requestsTable, self.historyTable):
-            table.setHorizontalHeaderItem(2, QTableWidgetItem('Подробности'))
-            table.setHorizontalHeaderItem(3, QTableWidgetItem('Статус'))
-            if table.columnCount() > 4:
-                table.setColumnHidden(4, True)
-
     # ---- редактирование ----
     def set_user_edit_mode(self, editing):
         """Переключает карточку между просмотром и формой"""
         self.profileStack.setCurrentIndex(1 if editing else 0)
         # пока открыта форма, таблицы заявок прячем: карточке нужно больше места
-        self.tabWidget.setVisible(not editing)
-        self.profileWidget.setMaximumHeight(self.EDIT_HEIGHT if editing else self.VIEW_HEIGHT)
+        self.summary.setVisible(not editing)
+        if editing:
+            self.profileWidget.setMaximumHeight(round(self.EDIT_HEIGHT * self.ui_scale))
+        else:
+            self.fit_profile()
         self.cancelEditBtn.setVisible(editing)
         self.changeLogoBtn.setVisible(not editing)
         self.editProfileBtn.setText('Сохранить' if editing else 'Редактировать профиль')
@@ -588,90 +609,6 @@ class ShelterWindow(QMainWindow):
         self.refresh_user_profile()
         self.show_message("Фото обновлено!")
 
-    def load_user_requests(self):
-        """Загружает заявки текущего пользователя (для обычного юзера)"""
-        if not hasattr(self, 'requestsTable'):
-            return
-        self.requestsTable.setRowCount(0)
-        row = 0
-        uid = self.user['id']
-
-        for r in test_data.RENTALS:
-            if r['user_id'] == uid and r['status'] == 'ожидает':
-                pet = test_data.find_by_id(test_data.PETS, r['pet_id'])
-                if pet:
-                    self.requestsTable.insertRow(row)
-                    self.requestsTable.setItem(row, 0, QTableWidgetItem("Опека"))
-                    self.requestsTable.setItem(row, 1, QTableWidgetItem(pet['name']))
-
-                    # Сохраняем тип и ID заявки в скрытую роль
-                    info_item = QTableWidgetItem(f"{r['date_from']} - {r['date_to']}")
-                    info_item.setData(Qt.ItemDataRole.UserRole, ('rental', r['id']))
-                    self.requestsTable.setItem(row, 2, info_item)
-
-                    self.requestsTable.setItem(row, 3, QTableWidgetItem(r['status']))
-                    row += 1
-
-        for a in test_data.ADOPTIONS:
-            if a['user_id'] == uid and a['status'] == 'ожидает':
-                pet = test_data.find_by_id(test_data.PETS, a['pet_id'])
-                if pet:
-                    self.requestsTable.insertRow(row)
-                    self.requestsTable.setItem(row, 0, QTableWidgetItem("Усыновление"))
-                    self.requestsTable.setItem(row, 1, QTableWidgetItem(pet['name']))
-
-                    info_item = QTableWidgetItem(f"Тел: {a['phone']}")
-                    info_item.setData(Qt.ItemDataRole.UserRole, ('adoption', a['id']))
-                    self.requestsTable.setItem(row, 2, info_item)
-
-                    self.requestsTable.setItem(row, 3, QTableWidgetItem(a['status']))
-                    row += 1
-
-        # Растягиваем колонку "Инфо"
-        header = self.requestsTable.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-
-    def load_user_history(self):
-        """Загружает рассмотренные заявки пользователя"""
-        if not hasattr(self, 'historyTable'):
-            return
-        self.historyTable.setRowCount(0)
-        row = 0
-        uid = self.user['id']
-
-        for r in test_data.RENTALS:
-            if r['user_id'] == uid and r['status'] != 'ожидает':
-                pet = test_data.find_by_id(test_data.PETS, r['pet_id'])
-                if pet:
-                    self.historyTable.insertRow(row)
-                    self.historyTable.setItem(row, 0, QTableWidgetItem("Опека"))
-                    self.historyTable.setItem(row, 1, QTableWidgetItem(pet['name']))
-                    self.historyTable.setItem(row, 2, QTableWidgetItem(f"{r['date_from']} - {r['date_to']}"))
-                    self.historyTable.setItem(row, 3, QTableWidgetItem(r['status']))
-                    row += 1
-
-        for a in test_data.ADOPTIONS:
-            if a['user_id'] == uid and a['status'] != 'ожидает':
-                pet = test_data.find_by_id(test_data.PETS, a['pet_id'])
-                if pet:
-                    self.historyTable.insertRow(row)
-                    self.historyTable.setItem(row, 0, QTableWidgetItem("Усыновление"))
-                    self.historyTable.setItem(row, 1, QTableWidgetItem(pet['name']))
-                    self.historyTable.setItem(row, 2, QTableWidgetItem(f"Тел: {a['phone']}"))
-                    self.historyTable.setItem(row, 3, QTableWidgetItem(a['status']))
-                    row += 1
-
-        # Растягиваем колонку "Инфо"
-        header = self.historyTable.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-
-    # --- СТАТИСТИКА И ПРОФИЛЬ ---
     def load_shelter_profile(self):
         """Обновляет карточку приюта (после смены фото и т.п.)"""
         self.setup_shelter_profile_view()
@@ -685,7 +622,6 @@ class ShelterWindow(QMainWindow):
         self.refresh_shelter_profile()
 
     def build_shelter_profile_card(self):
-        self.fix_user_layout()
         # старые поля из .ui больше не нужны (кроме statsLabel - он переезжает в новую карточку)
         self.gridLayout.removeWidget(self.statsLabel)
         self.horizontalLayout_5.removeItem(self.gridLayout)
@@ -699,13 +635,13 @@ class ShelterWindow(QMainWindow):
         # ---------- страница 0: просмотр ----------
         view = QWidget()
         view_layout = QVBoxLayout(view)
-        view_layout.setContentsMargins(10, 6, 10, 6)
+        view_layout.setContentsMargins(6, 10, 12, 6)
         view_layout.setSpacing(6)
 
         self.viewName = QLabel()
         self.viewName.setWordWrap(True)
         self.viewName.setStyleSheet(
-            'color:#2E659C;font-size:28px;font-weight:800;font-family:"Nunito";background:transparent;')
+            'color:#2E659C;font-size:24px;font-weight:800;font-family:"Nunito";background:transparent;')
         self.viewRating = QLabel()
         self.viewRating.setTextFormat(Qt.TextFormat.RichText)
         self.viewRating.setStyleSheet('color:#F0745D;font-size:15px;font-weight:700;background:transparent;')
@@ -726,13 +662,15 @@ class ShelterWindow(QMainWindow):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
 
-        view_layout.addWidget(self.viewName)
-        view_layout.addWidget(self.viewRating)
+        identity = QHBoxLayout()
+        identity.addWidget(self.viewName, 1)
+        identity.addWidget(self.viewRating)
+        view_layout.addLayout(identity)
         view_layout.addWidget(self.viewAbout)
         view_layout.addSpacing(4)
         view_layout.addLayout(grid)
-        view_layout.addSpacing(2)
-        view_layout.addWidget(self.statsLabel)
+        self.statsLabel.hide()
+        view_layout.insertStretch(0)
         view_layout.addStretch()
 
         # ---------- страница 1: редактирование ----------
@@ -784,7 +722,8 @@ class ShelterWindow(QMainWindow):
         # ---------- левая колонка: логотип и кнопки ----------
         self.pic.setMargin(0)
         self.pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.pic.setFixedSize(190, 190)
+        self.pic.setFixedSize(144, 144)
+        self.verticalLayout_10.setAlignment(self.pic, Qt.AlignmentFlag.AlignHCenter)
         self.pic.setStyleSheet('margin:0;padding:0;border:none;background:transparent;')
         self.cancelEditBtn = QPushButton('Отмена')
         self.cancelEditBtn.setObjectName('backBtn')  # контурная кнопка из style.qss
@@ -795,7 +734,8 @@ class ShelterWindow(QMainWindow):
             item = self.verticalLayout_10.itemAt(k)
             if item is not None and item.spacerItem() is not None:
                 item.spacerItem().changeSize(20, 8, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-        self.verticalLayout_10.setSpacing(4)
+        self.setup_profile_controls()
+        self.verticalLayout_10.setSpacing(6)
         self.verticalLayout_10.addStretch(1)  # кнопки идут сразу под фото
         self.profileWidget.setMinimumHeight(self.MIN_HEIGHT)
         self.profileWidget.setMaximumHeight(self.VIEW_HEIGHT)
@@ -804,11 +744,11 @@ class ShelterWindow(QMainWindow):
         """Своё фото приюта (обрезается в квадрат), а если его нет - логотип целиком"""
         own = self.shelter_logo_path()
         if os.path.exists(own):
-            return self.rounded_avatar(own)
+            return self.rounded_avatar(own, size=144)
         logo = QPixmap(os.path.join(APP_DIR, 'images/logo.png'))
         if logo.isNull():
             return logo
-        return logo.scaled(190, 190, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        return logo.scaled(144, 144, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
     def refresh_shelter_profile(self):
         """Обновляет данные карточки приюта и счётчики заявок (форму редактирования не трогает)"""
@@ -834,7 +774,7 @@ class ShelterWindow(QMainWindow):
             # вся строка - ссылка: по клику открывается окно с отзывами
             self.viewRating.setText(
                 f'<a href="reviews" style="color:#2E659C;text-decoration:none;">'
-                f'<span style="color:#F2A93B;">★</span> <b>{sum(ratings) / count:.1f}</b>'
+                f'<b>{sum(ratings) / count:.1f} / 5</b>'
                 f'&nbsp;&nbsp;&nbsp;{count} {word}&nbsp;&nbsp;›</a>')
             self.viewRating.setStyleSheet(
                 'QLabel { background-color:#F7F9FC; border:1px solid #E2E8F0; border-radius:12px;'
@@ -853,20 +793,12 @@ class ShelterWindow(QMainWindow):
         site = self.user.get('site', '')
         tg = self.user.get('telegram', '')
         vk = self.user.get('vk', '')
-        self.contactValues['phone'].setText(self.user['phone'])
+        self.contactValues['phone'].setText(self.display_phone())
         self.contactValues['site'].setText(self.link_text(f'https://{site}', site) if site else self.EMPTY)
         self.contactValues['telegram'].setText(
             self.link_text(f'https://t.me/{tg}', f'@{tg}') if tg else self.EMPTY)
         self.contactValues['vk'].setText(
             self.link_text(f'https://vk.com/{vk}', f'vk.com/{vk}') if vk else self.EMPTY)
-
-        waiting = self.requestsTable.rowCount()
-        done = self.historyTable.rowCount()
-        self.statsLabel.setText(f"Новых заявок: {waiting}   ·   Рассмотрено: {done}")
-        for page, count in ((self.newRequests, waiting), (self.checkedRequests, done)):
-            for label in page.findChildren(QLabel):
-                if label.text().startswith('Всего заявок'):
-                    label.setText(f"Всего заявок: {count}")
 
     def open_shelter_reviews(self, *_):
         """Отзывы о своём приюте панелью поверх окна (только чтение)"""
@@ -878,8 +810,11 @@ class ShelterWindow(QMainWindow):
 
     def set_shelter_edit_mode(self, editing):
         self.profileStack.setCurrentIndex(1 if editing else 0)
-        self.tabWidget.setVisible(not editing)  # пока открыта форма, таблицы прячем
-        self.profileWidget.setMaximumHeight(self.EDIT_HEIGHT if editing else self.VIEW_HEIGHT)
+        self.summary.setVisible(not editing)  # пока открыта форма, таблицы прячем
+        if editing:
+            self.profileWidget.setMaximumHeight(round(self.EDIT_HEIGHT * self.ui_scale))
+        else:
+            self.fit_profile()
         self.cancelEditBtn.setVisible(editing)
         self.changeLogoBtn.setVisible(not editing)
         self.editProfileBtn.setText('Сохранить' if editing else 'Редактировать карточку')
@@ -981,176 +916,3 @@ class ShelterWindow(QMainWindow):
             self.load_shelter_data()
         else:
             self.load_user_data()
-
-    # --- ЗАЯВКИ ДЛЯ ПРИЮТА ---
-    def load_requests(self):
-        if not hasattr(self, 'requestsTable'):
-            return
-        self.requestsTable.setRowCount(0)
-        self.requests_data = []
-        row = 0
-        sid = self.user['id']
-
-        for r in test_data.RENTALS:
-            pet = test_data.find_by_id(test_data.PETS, r['pet_id'])
-            if pet and pet['shelter_id'] == sid and r['status'] == 'ожидает':
-                person = test_data.find_by_id(test_data.USERS, r['user_id'])
-                self.requestsTable.insertRow(row)
-                self.requestsTable.setItem(row, 0, QTableWidgetItem("Опека"))
-                self.requestsTable.setItem(row, 1, QTableWidgetItem(pet['name']))
-                self.requestsTable.setItem(row, 2, QTableWidgetItem(person['name']))
-                self.requestsTable.setItem(row, 3, QTableWidgetItem(f"{r['date_from']} - {r['date_to']}"))
-                self.requestsTable.setItem(row, 4, QTableWidgetItem(r['status']))
-                self.requests_data.append(('rental', r))
-                row += 1
-
-        for a in test_data.ADOPTIONS:
-            pet = test_data.find_by_id(test_data.PETS, a['pet_id'])
-            if pet and pet['shelter_id'] == sid and a['status'] == 'ожидает':
-                person = test_data.find_by_id(test_data.USERS, a['user_id'])
-                self.requestsTable.insertRow(row)
-                self.requestsTable.setItem(row, 0, QTableWidgetItem("Усыновление"))
-                self.requestsTable.setItem(row, 1, QTableWidgetItem(pet['name']))
-                self.requestsTable.setItem(row, 2, QTableWidgetItem(person['name']))
-                self.requestsTable.setItem(row, 3, QTableWidgetItem(f"Тел: {a['phone']}"))
-                self.requestsTable.setItem(row, 4, QTableWidgetItem(a['status']))
-                self.requests_data.append(('adoption', a))
-                row += 1
-
-        header = self.requestsTable.horizontalHeader()
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-
-    def load_history(self):
-        if not hasattr(self, 'historyTable'):
-            return
-        self.historyTable.setRowCount(0)
-        row = 0
-        sid = self.user['id']
-
-        for r in test_data.RENTALS:
-            pet = test_data.find_by_id(test_data.PETS, r['pet_id'])
-            if pet and pet['shelter_id'] == sid and r['status'] != 'ожидает':
-                person = test_data.find_by_id(test_data.USERS, r['user_id'])
-                self.historyTable.insertRow(row)
-                self.historyTable.setItem(row, 0, QTableWidgetItem("Опека"))
-                self.historyTable.setItem(row, 1, QTableWidgetItem(pet['name']))
-                self.historyTable.setItem(row, 2, QTableWidgetItem(person['name']))
-                self.historyTable.setItem(row, 3, QTableWidgetItem(f"{r['date_from']} - {r['date_to']}"))
-                self.historyTable.setItem(row, 4, QTableWidgetItem(r['status']))
-                row += 1
-
-        for a in test_data.ADOPTIONS:
-            pet = test_data.find_by_id(test_data.PETS, a['pet_id'])
-            if pet and pet['shelter_id'] == sid and a['status'] != 'ожидает':
-                person = test_data.find_by_id(test_data.USERS, a['user_id'])
-                self.historyTable.insertRow(row)
-                self.historyTable.setItem(row, 0, QTableWidgetItem("Усыновление"))
-                self.historyTable.setItem(row, 1, QTableWidgetItem(pet['name']))
-                self.historyTable.setItem(row, 2, QTableWidgetItem(person['name']))
-                self.historyTable.setItem(row, 3, QTableWidgetItem(f"Тел: {a['phone']}"))
-                self.historyTable.setItem(row, 4, QTableWidgetItem(a['status']))
-                row += 1
-
-        header = self.historyTable.horizontalHeader()
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-
-    def approve_request(self):
-        row = self.requestsTable.currentRow()
-        if row == -1:
-            self.show_message("Ошибка: выберите заявку в таблице!")
-            return
-        kind, request = self.requests_data[row]
-        pet = test_data.find_by_id(test_data.PETS, request['pet_id'])
-        if pet['status'] != 'свободен':
-            self.show_message(f"Ошибка: {pet['name']} уже занят!")
-            return
-        request['status'] = 'одобрено'
-        pet['status'] = 'на опеке' if kind == 'rental' else 'усыновлён'
-        self.show_message(f"Заявка на {pet['name']} одобрена!")
-        self.load_all() if self.user['role'] == 'shelter' else self.load_user_data()
-
-    def reject_request(self):
-        row = self.requestsTable.currentRow()
-        if row == -1:
-            self.show_message("Ошибка: выберите заявку в таблице!")
-            return
-        kind, request = self.requests_data[row]
-        pet = test_data.find_by_id(test_data.PETS, request['pet_id'])
-        request['status'] = 'отклонено'
-        self.show_message(f"Заявка на {pet['name']} отклонена.")
-        self.load_all() if self.user['role'] == 'shelter' else self.load_user_data()
-
-    # --- ОТКРЫТИЕ КАРТОЧКИ ЗАЯВКИ (для приюта и пользователя) ---
-    def open_request_card(self):
-        """Открывает карточку заявки, выбранной в таблице"""
-        row = self.requestsTable.currentRow()
-        if row == -1:
-            self.show_message("Выберите заявку в таблице!")
-            return
-
-        if self.user['role'] == 'shelter':
-            # у приюта тип и заявка лежат в self.requests_data
-            req_type, request = self.requests_data[row]
-            req_id = request['id']
-        else:
-            # у пользователя тип и ID спрятаны в ячейке "Инфо"
-            item = self.requestsTable.item(row, 2)
-            data = item.data(Qt.ItemDataRole.UserRole) if item else None
-            if not data:
-                return
-            req_type, req_id = data
-
-        try:
-            from requests_form import RequestFormWindow
-            window = RequestFormWindow(self.user, req_type, req_id)
-            if not window.is_valid:
-                self.show_message(window.fail_text or 'Не удалось открыть заявку')
-                return
-            # после одобрения/отклонения/отзыва обновляем таблицы
-            window.request_changed.connect(self.load_all)
-            from overlay import show_form
-            caption = 'ЗАЯВКА НА ОПЕКУ' if req_type == 'rental' else 'ЗАЯВКА НА УСЫНОВЛЕНИЕ'
-            show_form(self, window, caption, max_size=(600, 720), fit_content=True)
-        except Exception as e:
-            self.show_message(f"Ошибка открытия: {e}")
-
-    def withdraw_selected_request(self):
-        """«Отозвать заявку» (профиль пользователя): отзывает выбранную в таблице заявку"""
-        row = self.requestsTable.currentRow()
-        if row == -1:
-            self.show_message("Выберите заявку в таблице!")
-            return
-        item = self.requestsTable.item(row, 2)
-        data = item.data(Qt.ItemDataRole.UserRole) if item else None
-        if not data:
-            return
-        req_type, req_id = data
-        source = test_data.RENTALS if req_type == 'rental' else test_data.ADOPTIONS
-        request = test_data.find_by_id(source, req_id)
-        if not request or request['user_id'] != self.user['id']:
-            self.show_message("Заявка не найдена!")
-            return
-        if request['status'] != 'ожидает':
-            self.show_message("Заявка уже обработана, отозвать её нельзя.")
-            self.load_all()
-            return
-
-        def withdraw():
-            # вопрос показывается панелью поверх окна, поэтому продолжение - в этой функции
-            if request['status'] != 'ожидает':
-                self.load_all()
-                return
-            request['status'] = 'отозвана'
-            self.load_all()
-            self.show_message("Вы отозвали заявку.")
-
-        from dialogs import show_confirm
-        show_confirm(self, "Отзыв заявки", "Отозвать выбранную заявку?", "Отозвать", on_ok=withdraw)
-
-
-if __name__ == '__main__':
-    app = QApplication(sys.argv)
-    # Для теста: можно поменять на test_data.USERS[2] (пользователь) или [0] (приют)
-    ex = ShelterWindow(test_data.USERS[0])
-    ex.show()
-    sys.exit(app.exec())

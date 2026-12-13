@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QApplication, QWidget, QSizePolicy
 from PyQt6.QtCore import QDate
 from PyQt6 import uic
 import test_data
+from guest import is_guest, ask_login
 from PyQt6.QtCore import Qt
 from ux import add_shortcut, DoubleEnter
 WINDOW = Qt.ShortcutContext.WindowShortcut
@@ -100,6 +101,9 @@ class RentalWindow(QWidget):
             button.setChecked(chip_days == days)
 
     def send(self):
+        if is_guest(self.user):
+            ask_login(self, 'отправить заявку на опеку')
+            return
         try:
             days = self.dateFromEdit.date().daysTo(self.dateToEdit.date())
 
@@ -115,7 +119,7 @@ class RentalWindow(QWidget):
             if self.pet is None:
                 raise ValueError('Питомец не найден')
 
-            if self.pet['status'] != 'свободен':
+            if self.pet.get('archived') or self.pet['status'] != 'свободен':
                 raise ValueError('Питомец уже на передержке!')
 
             for r in test_data.RENTALS:
@@ -128,7 +132,7 @@ class RentalWindow(QWidget):
                 'user_id': self.user['id'],
                 'date_from': self.dateFromEdit.date().toString('yyyy-MM-dd'),
                 'date_to': self.dateToEdit.date().toString('yyyy-MM-dd'),
-                'status': 'ожидает',
+                'status': 'ожидает', 'submitted_on': QDate.currentDate().toString('yyyy-MM-dd'),
             })
 
             show_status(self.errorLabel, 'Заявка отправлена! Ждите решения приюта.', ok=True)
@@ -136,6 +140,8 @@ class RentalWindow(QWidget):
                            self.agreeCheckBox, self.agreeBox):
                 widget.setEnabled(False)
             mark_sent(self.sendBtn, self.close)
+            from request_events import submitted
+            submitted(self, test_data.RENTALS[-1])
 
         except ValueError as error:
             show_status(self.errorLabel, str(error))

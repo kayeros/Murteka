@@ -186,7 +186,7 @@ def fill_pet_header(form, pet):
         form.photoLabel.setPixmap(_photo_pixmap(None, PHOTO_SIZE, 16))
         return
     form.petLabel.setText(pet['name'])
-    form.metaLabel.setText(f"{pet['kind']} · {pet['breed']} · {years_text(pet['age'])}")
+    form.metaLabel.setText(f"{pet['kind']} · {pet['breed']} · {test_data.pet_age(pet)}")
     shelter = test_data.find_by_id(test_data.USERS, pet['shelter_id'])
     form.shelterInfoLabel.setText(shelter['name'] if shelter else '')
     photo = pet.get('photo', pet['name'].lower() + '.png')

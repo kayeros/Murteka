@@ -2,16 +2,17 @@ import sys
 import os
 import csv
 from PyQt6 import uic
-from PyQt6.QtWidgets import (QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel, QFileDialog,
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QHeaderView, QFileDialog,
                              QVBoxLayout)
-from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt
 import test_data
 from navigation import setup_navigation
-from validators import check_no_special
+from catalog import CatalogRows, add_pet_row, fit_pet_columns
 from pet_card import PetCardWindow
 from overlay import show_form
-from ux import add_host_shortcut, focus_search, hand, DoubleEnter
+from dialogs import show_confirm
+from ux import add_host_shortcut, focus_search, DoubleEnter
 
 
 class MyPetsWindow(QMainWindow):
@@ -22,12 +23,12 @@ class MyPetsWindow(QMainWindow):
         # Содержимое растягивается вместе с окном (как в каталоге): раньше всё стояло на
         # жёстких размерах из .ui, и на весь экран интерфейс оставался маленьким в углу
         self.centralwidget.setMinimumSize(1000, 0)
-        self.contentWidget.setMinimumSize(890, 0)
+        self.contentWidget.setMinimumSize(0, 0)
         content = QVBoxLayout(self.contentWidget)
-        content.setContentsMargins(0, 10, 0, 8)
+        content.setContentsMargins(9, 10, 0, 8)
         content.addWidget(self.gridLayout_3.parentWidget())
         outer = QVBoxLayout(self.centralwidget)
-        outer.setContentsMargins(2, 6, 9, 2)
+        outer.setContentsMargins(6, 6, 9, 6)
         outer.addWidget(self.horizontalLayout_2.parentWidget())
 
         if os.path.exists('style.qss'):
@@ -71,6 +72,23 @@ class MyPetsWindow(QMainWindow):
 
         setup_navigation(self)  # переходы по боковому меню и выход
 
+        self.setWindowTitle('Муртека · Мои питомцы')
+        self.searchEdit.setPlaceholderText('Кличка или порода')
+        self.searchEdit.setClearButtonEnabled(True)
+        self.previews = {}
+        table = self.petsTable
+        table.setColumnCount(6)
+        table.setHorizontalHeaderLabels(['Фото', 'Питомец', 'Вид и порода', 'Возраст', 'Обо мне', 'Приют'])
+        table.horizontalHeaderItem(5).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        table.setShowGrid(False)
+        table.setAlternatingRowColors(False)
+        table.setItemDelegate(CatalogRows(table))
+        header = table.horizontalHeader()
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        header.setStretchLastSection(False)
+        header.moveSection(5, 4)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         self.load_pets()
 
         # горячие клавиши
@@ -82,41 +100,11 @@ class MyPetsWindow(QMainWindow):
             self.petsTable, self.open_card, context=Qt.ShortcutContext.WidgetShortcut,
             on_first=lambda: self.statusbar.showMessage('Нажмите Enter ещё раз, чтобы открыть карточку', 2500))
 
-    def make_rounded_pixmap(self, pixmap, w, h, radius=12):
-        # обрезаем картинку под размер и скругляем углы
-        scaled = pixmap.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
-        x = (scaled.width() - w) // 2
-        y = (scaled.height() - h) // 2
-        cropped = scaled.copy(x, y, w, h)
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'previews'):
+            fit_pet_columns(self)
 
-        result = QPixmap(w, h)
-        result.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(result)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        path = QPainterPath()
-        path.addRoundedRect(0, 0, w, h, radius, radius)
-        painter.setClipPath(path)
-        painter.drawPixmap(0, 0, cropped)
-        painter.end()
-        return result
-
-    def make_placeholder_pixmap(self, w, h, radius=12):
-        # серая заглушка если фото нет
-        result = QPixmap(w, h)
-        result.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(result)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        path = QPainterPath()
-        path.addRoundedRect(0, 0, w, h, radius, radius)
-        painter.fillPath(path, QColor("#E0E0E0"))
-
-        painter.setPen(QColor("#888888"))
-        painter.setFont(QFont("Nunito", 10))
-        painter.drawText(result.rect(), Qt.AlignmentFlag.AlignCenter, "Нет\nфото")
-        painter.end()
-        return result
     def switch_tab(self, active_btn):
         # Снимаем выделение со всех кнопок
         self.btnCatalog.setChecked(False)
@@ -143,201 +131,141 @@ class MyPetsWindow(QMainWindow):
             pet_id = item.data(Qt.ItemDataRole.UserRole) if item else None
             if pet_id is None:
                 raise ValueError('не удалось получить ID питомца')
-            show_form(self, PetCardWindow(self.user, int(pet_id)), 'КАРТОЧКА ПИТОМЦА', max_size=(600, 720),
+            show_form(self, PetCardWindow(self.user, int(pet_id)), 'КАРТОЧКА ПИТОМЦА', max_size=(680, 720),
                       fit_content=True, on_closed=self.load_pets)
         except ValueError as error:
-            self.statusbar.showMessage('Ошибка: ' + str(error))
+            self.statusbar.showMessage('Ошибка: ' + str(error), 6000)
 
     def open_new_card(self):
-        show_form(self, PetCardWindow(self.user, None), 'НОВЫЙ ПИТОМЕЦ', max_size=(600, 720),
+        show_form(self, PetCardWindow(self.user, None), 'НОВЫЙ ПИТОМЕЦ', max_size=(680, 720),
                   fit_content=True, on_closed=self.load_pets)
 
     def load_pets(self):
-        # поиск без специальных символов (допустим дефис)
-        try:
-            check_no_special(self.searchEdit.text(), 'Поиск', extra='-')
-        except ValueError as error:
-            self.statusbar.showMessage('Ошибка: ' + str(error))
-            return
-
+        self.petsTable.itemDelegate().hover = -1
         self.petsTable.setRowCount(0)
         row_idx = 0
         search_text = self.searchEdit.text().strip().lower()
 
-        pw, ph = 120, 150
-        rh = 160
 
         for animal in test_data.PETS:
             # фильтры по поиску, виду и статусу
-            if search_text not in animal['name'].lower(): continue
+            if search_text not in (animal['name'] + ' ' + animal['breed']).lower(): continue
             if self.catRadio.isChecked() and animal['kind'] != 'Кошка': continue
             if self.dogRadio.isChecked() and animal['kind'] != 'Собака': continue
-            if self.freeCheck.isChecked() and animal['status'] != 'свободен': continue
+            if self.freeCheck.isChecked() and (animal.get('archived') or animal['status'] != 'свободен'): continue
 
             # приют видит только своих
             if self.user['role'] == 'shelter' and animal['shelter_id'] != self.user['id']:
                 continue
 
-            self.petsTable.insertRow(row_idx)
-
-            label = QLabel()
-            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            label.setStyleSheet("background: transparent;")
-            hand(label)  # над фото курсор-рука
-
-            img_name = animal.get('photo', f"{animal['name'].lower()}.png")
-            if os.path.exists(img_name):
-                pm = QPixmap(img_name)
-                if not pm.isNull():
-                    label.setPixmap(self.make_rounded_pixmap(pm, pw, ph))
-                else:
-                    label.setPixmap(self.make_placeholder_pixmap(pw, ph))
-            else:
-                label.setPixmap(self.make_placeholder_pixmap(pw, ph))
-
-            self.petsTable.setCellWidget(row_idx, 0, label)
-
-            # скрытый id в ячейке (чтобы потом брать при клике)
-            id_cell = QTableWidgetItem()
-            id_cell.setData(Qt.ItemDataRole.UserRole, animal['id'])
-            self.petsTable.setItem(row_idx, 0, id_cell)
-
-            al = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
-
-            n_item = QTableWidgetItem(animal['name'])
-            n_item.setTextAlignment(al)
-            self.petsTable.setItem(row_idx, 1, n_item)
-
-            b_item = QTableWidgetItem(f"{animal['kind']}, {animal['breed']}")
-            b_item.setTextAlignment(al)
-            self.petsTable.setItem(row_idx, 2, b_item)
-
-            a_item = QTableWidgetItem(f"{animal['age']} г.")
-            a_item.setTextAlignment(al)
-            self.petsTable.setItem(row_idx, 3, a_item)
-
-            d_item = QTableWidgetItem(animal['description'])
-            d_item.setTextAlignment(al | Qt.TextFlag.TextWordWrap)
-            self.petsTable.setItem(row_idx, 4, d_item)
-
-            s_item = QTableWidgetItem(animal['status'])
-            s_item.setTextAlignment(al)
-            self.petsTable.setItem(row_idx, 5, s_item)
-
-            self.petsTable.setRowHeight(row_idx, rh)
+            add_pet_row(self, row_idx, animal)
             row_idx += 1
 
-        h_header = self.petsTable.horizontalHeader()
-        h_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.petsTable.setColumnWidth(0, pw + 30)
-        h_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        h_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        h_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        h_header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        h_header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        self.resize_content()
+        self.countLabel.setText(str(row_idx))
+        self.statusbar.clearMessage()
 
-        self.statusbar.showMessage(f'Записей: {self.petsTable.rowCount()}')
+    def resize_content(self):
+        from sizing import resize_pet_rows
+        resize_pet_rows(self.petsTable, self.ui_scale, shelter_column=5)
+        fit_pet_columns(self)
 
     def save_to_csv(self):
-        # диалог сохранения файла
         path, _ = QFileDialog.getSaveFileName(self, "Куда сохранить?", "my_pets.csv", "CSV (*.csv)")
         if not path:
             return
-
         try:
-            cols = ['id', 'name', 'kind', 'breed', 'age', 'description', 'status', 'photo']
-            with open(path, 'w', encoding='utf-8-sig', newline='') as f_out:
-                # DictWriter автоматически пишет заголовки из ключей
-                dw = csv.DictWriter(f_out, fieldnames=cols, delimiter=';', quoting=csv.QUOTE_ALL)
-                dw.writeheader()
-
-                for i in range(self.petsTable.rowCount()):
-                    p_id = self.petsTable.item(i, 0).data(Qt.ItemDataRole.UserRole)
-                    p_name = self.petsTable.item(i, 1).text()
-
-                    pet = test_data.find_by_id(test_data.PETS, p_id)
-
-                    # разбиваем "вид, порода" на две части
-                    kb = self.petsTable.item(i, 2).text().split(', ')
-                    k = kb[0] if len(kb) > 0 else ""
-                    b = kb[1] if len(kb) > 1 else ""
-
-                    dw.writerow({
-                        'id': p_id,
-                        'name': p_name,
-                        'kind': k,
-                        'breed': b,
-                        'age': self.petsTable.item(i, 3).text().replace(' г.', ''),
-                        'description': self.petsTable.item(i, 4).text(),
-                        'status': self.petsTable.item(i, 5).text(),
-                        'photo': pet.get('photo', '') if pet else ''
-                    })
-            self.statusbar.showMessage('Файл сохранен.')
-        except Exception as err:
-            self.statusbar.showMessage(f'Ошибка: {err}')
+            with open(path, 'w', encoding='utf-8-sig', newline='') as stream:
+                writer = csv.DictWriter(stream, fieldnames=PET_COLUMNS, delimiter=';', extrasaction='ignore')
+                writer.writeheader()
+                for row in range(self.petsTable.rowCount()):
+                    pet_id = self.petsTable.item(row, 0).data(Qt.ItemDataRole.UserRole)
+                    writer.writerow(test_data.find_by_id(test_data.PETS, pet_id))
+            self.statusbar.showMessage('Файл сохранён.', 6000)
+        except (OSError, csv.Error, UnicodeError) as error:
+            self.statusbar.showMessage(f'Ошибка: {error}', 6000)
 
     def load_from_csv(self):
-        # диалог выбора файла
         path, _ = QFileDialog.getOpenFileName(self, "Выберите файл", "", "CSV (*.csv)")
         if not path:
             return
-
         try:
-            self.petsTable.setRowCount(0)
-            r = 0
-            with open(path, 'r', encoding='utf-8-sig', newline='') as f_in:
-                # DictReader читает строки как словари (ключи = заголовки)
-                dr = csv.DictReader(f_in, delimiter=';')
-                for row_data in dr:
-                    self.petsTable.insertRow(r)
+            with open(path, encoding='utf-8-sig', newline='') as stream:
+                rows = read_pets(stream, self.user)
+        except (OSError, ValueError, csv.Error) as error:
+            self.statusbar.showMessage(f'Импорт отменён: {error}', 6000)
+            return
 
-                    lbl = QLabel()
-                    lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                    lbl.setStyleSheet("background: transparent;")
-                    hand(lbl)
+        existing = {pet['id']: pet for pet in test_data.PETS}
+        changed = sum(p['id'] in existing and p != existing[p['id']] for p in rows)
+        if changed:
+            show_confirm(self, 'Обновить карточки?',
+                         f'По ID совпало карточек с изменениями: {changed}. Их данные заменятся данными из CSV.',
+                         'Импортировать', lambda: self.apply_import(rows))
+        else:
+            self.apply_import(rows)
 
-                    # фото ищем по имени из csv
-                    p_photo = row_data.get('photo', '')
-                    if p_photo and os.path.exists(p_photo):
-                        px = QPixmap(p_photo)
-                        if not px.isNull():
-                            lbl.setPixmap(self.make_rounded_pixmap(px, 120, 150))
-                        else:
-                            lbl.setPixmap(self.make_placeholder_pixmap(120, 150))
-                    else:
-                        lbl.setPixmap(self.make_placeholder_pixmap(120, 150))
+    def apply_import(self, rows):
+        existing = {pet['id']: pet for pet in test_data.PETS}
+        for pet in rows:
+            if pet['id'] in existing:
+                existing[pet['id']].update(pet)
+            else:
+                test_data.PETS.append(pet)
+        self.searchEdit.clear()
+        self.allRadio.setChecked(True)
+        self.freeCheck.setChecked(False)
+        self.load_pets()
+        self.statusbar.showMessage(f'Загружено записей: {len(rows)}', 6000)
 
-                    self.petsTable.setCellWidget(r, 0, lbl)
 
-                    # скрытый id
-                    id_item = QTableWidgetItem()
-                    id_item.setData(Qt.ItemDataRole.UserRole, int(row_data['id']))
-                    self.petsTable.setItem(r, 0, id_item)
+PET_COLUMNS = ['id', 'shelter_id', 'name', 'kind', 'breed', 'age', 'age_unit', 'sex', 'description', 'status', 'photo']
 
-                    al = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
 
-                    self.petsTable.setItem(r, 1, QTableWidgetItem(row_data['name']))
-                    self.petsTable.item(r, 1).setTextAlignment(al)
-
-                    self.petsTable.setItem(r, 2, QTableWidgetItem(f"{row_data['kind']}, {row_data['breed']}"))
-                    self.petsTable.item(r, 2).setTextAlignment(al)
-
-                    self.petsTable.setItem(r, 3, QTableWidgetItem(f"{row_data['age']} г."))
-                    self.petsTable.item(r, 3).setTextAlignment(al)
-
-                    d_item = QTableWidgetItem(row_data['description'])
-                    d_item.setTextAlignment(al | Qt.TextFlag.TextWordWrap)
-                    self.petsTable.setItem(r, 4, d_item)
-
-                    # статус (если ключа нет — ставим "свободен")
-                    self.petsTable.setItem(r, 5, QTableWidgetItem(row_data.get('status', 'свободен')))
-                    self.petsTable.item(r, 5).setTextAlignment(al)
-
-                    self.petsTable.setRowHeight(r, 160)
-                    r += 1
-            self.statusbar.showMessage(f'Загружено: {r} записей.')
-        except Exception as err:
-            self.statusbar.showMessage(f'Ошибка: {err}')
+def read_pets(stream, user):
+    """Проверяем весь файл до обновления списка. Старые выгрузки не содержат пол и приют."""
+    if user['role'] != 'shelter':
+        raise ValueError('Импорт доступен только приюту')
+    reader = csv.DictReader(stream, delimiter=';', strict=True)
+    fields = reader.fieldnames or []
+    if not {'id', 'name', 'kind', 'age'}.issubset(fields) or len(set(fields)) != len(fields):
+        raise ValueError('Проверьте заголовки CSV и разделитель «;»')
+    existing = {pet['id']: pet for pet in test_data.PETS}
+    result = {}
+    for row in reader:
+        line = f'Строка {reader.line_num}: '
+        if None in row or None in row.values():
+            raise ValueError(line + 'неверное число столбцов')
+        data = {k: v.strip() for k, v in row.items() if k in PET_COLUMNS}
+        try:
+            identity = int(data['id'])
+            age = int(data['age'])
+        except ValueError:
+            raise ValueError(line + 'ID и возраст должны быть числами') from None
+        if not 0 < identity < 2**63 - 1 or identity in result:
+            raise ValueError(line + 'неверный или повторный ID')
+        old = existing.get(identity, {})
+        if (old.get('shelter_id', user['id']) != user['id'] or
+                data.get('shelter_id', str(user['id'])) != str(user['id'])):
+            raise ValueError(line + 'запись другого приюта')
+        unit = data.get('age_unit') or old.get('age_unit', 'years')
+        if unit not in ('months', 'years'):
+            raise ValueError(line + 'единица возраста — months или years')
+        data['age_unit'] = unit
+        if not data['name'] or not 0 < age < (12 if unit == 'months' else 30) or data['kind'] not in ('Кошка', 'Собака'):
+            raise ValueError(line + 'проверьте кличку, возраст и вид питомца')
+        status = old.get('status', 'свободен')
+        if data.get('status', status) != status:
+            raise ValueError(line + 'нельзя менять статус через CSV')
+        pet = dict(breed='', description='', sex='', status=status)
+        pet.update(old)
+        pet.update(data, id=identity, age=age, shelter_id=user['id'])
+        if pet['sex'] not in ('м', 'ж', ''):
+            raise ValueError(line + 'пол указывается как м или ж')
+        result[identity] = pet
+    if not result:
+        raise ValueError('В файле нет питомцев')
+    return list(result.values())
 
 
 if __name__ == '__main__':
