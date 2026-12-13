@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QHeaderView, QFileDialog
                              QVBoxLayout)
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt
+from validators import check_name
 import test_data
 from navigation import setup_navigation
 from catalog import CatalogRows, add_pet_row, fit_pet_columns
@@ -252,7 +253,8 @@ def read_pets(stream, user):
         if unit not in ('months', 'years'):
             raise ValueError(line + 'единица возраста — months или years')
         data['age_unit'] = unit
-        if not data['name'] or not 0 < age < (12 if unit == 'months' else 30) or data['kind'] not in ('Кошка', 'Собака'):
+        check_name(data['name'], line + 'Кличка')
+        if not 0 < age < (12 if unit == 'months' else 30) or data['kind'] not in ('Кошка', 'Собака'):
             raise ValueError(line + 'проверьте кличку, возраст и вид питомца')
         status = old.get('status', 'свободен')
         if data.get('status', status) != status:

@@ -38,33 +38,35 @@ class Features(TempDatabase):
             self.assertTrue(panel.rect().contains(widget.mapTo(panel, widget.rect().bottomRight())))
         self.assertEqual(card.availability.width(), card.photoLabel.width())
 
-    def test_notice_reading(self):
-        for user in (self.u, self.s):
-            data.COMPLAINTS.extend(dict(id=i, user_id=user['id'], status='Решена',
-                                        reply='Ответ ' * 50) for i in (101, 102))
-            w = CatalogWindow(user)
-            self.addCleanup(w.close)
-            w.show()
-            bell = next(b for b in w.findChildren(QToolButton) if b.text().startswith('Уведомления'))
-            before = bell.text()
-            bell.click()
-            feed = w._form_overlay.form
-            self.assertEqual(before, bell.text())
-            feed.new_btn.click()
-            self.app.processEvents()
-            self.assertEqual(feed.scrollArea.horizontalScrollBar().maximum(), 0)
-            key, row, button = feed.items[0]
-            button.click()
-            self.assertIn(key, user['seen_notices'])
-            self.assertTrue(row.isHidden())
-            self.assertNotEqual(before, bell.text())
-            feed.read_all.click()
-            self.assertEqual(bell.text(), 'Уведомления')
-            self.assertFalse(feed.empty.isHidden())
-            w._form_overlay.close_panel()
-            bell.click()
-            self.assertFalse(w._form_overlay.form.read_all.isVisible())
-            w.close()
+    def test_chat_support(self):
+        from messages import SUPPORT
+        data.COMPLAINTS.append(dict(id=101, user_id=self.u['id'], status='Решена', reply='Ответ'))
+        w = CatalogWindow(self.u)
+        self.addCleanup(w.close)
+        w.show()
+        w.chatButton.click()
+        chat = w._form_overlay.form
+        self.assertEqual(chat.peer, SUPPORT)
+        self.assertTrue(chat.entry.isHidden())
+        self.assertIn('жалоба-101-Решена', self.u['seen_notices'])
+        self.assertEqual(w.chatButton.text(), 'Чат')
+
+    def test_names_with_numbers(self):
+        from validators import check_name
+        for value in ('21873', '12-34', '« 44 »', '---'):
+            with self.assertRaises(ValueError):
+                check_name(value, 'Название приюта', '-«»')
+        for value in ('44 хвостика', 'Рекс 2', 'R2-D2'):
+            self.assertEqual(check_name(value), value)
+        card = PetCardWindow(self.s, self.pet['id'])
+        card.enable_edit_mode()
+        card.nameEdit.setText('21873')
+        card.save()
+        self.assertEqual(self.pet['name'], 'Demo')
+        self.assertIn('букв', card.errorLabel.text())
+        card.nameEdit.setText('Рекс 2')
+        card.save()
+        self.assertEqual(self.pet['name'], 'Рекс 2')
 
     def test_catalog_selection_reset(self):
         from my_pets import MyPetsWindow
@@ -320,7 +322,7 @@ class Features(TempDatabase):
                     self.assertEqual(w.headerTools.count(), 0)
                 else:
                     bell = w.headerTools.itemAt(w.headerTools.count() - 1).widget()
-                    self.assertTrue(bell.text().startswith('Уведомления'))
+                    self.assertTrue(bell.text().startswith('Чат'))
                     self.assertTrue(bell.isVisible())
                     bell.click()
                     self.assertIsNotNone(w._form_overlay)

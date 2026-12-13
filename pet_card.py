@@ -9,7 +9,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 import test_data
 import decisions
 from dialogs import show_confirm
-from validators import check_no_special
+from validators import check_name, check_no_special
 from overlay import show_form
 from adoption import AdoptionWindow
 from ux import hand, add_shortcut, EnterFlow
@@ -477,7 +477,7 @@ class PetCardWindow(QWidget):
             name = self.nameEdit.text().strip()
             if not name:
                 raise ValueError('Кличка не может быть пустой')
-            check_no_special(name, 'Кличка', extra='-')
+            check_name(name)
 
             age_text = self.ageEdit.text().strip()
             check_no_special(age_text, 'Возраст')

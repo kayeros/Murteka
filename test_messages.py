@@ -6,7 +6,7 @@ from catalog import CatalogWindow
 from applications import ApplicationsWindow
 from shelters_cat import SheltersWindow
 from navigation import Workspace
-from messages import MessagesWindow, can_chat, send_message, unread, threads
+from messages import ChatPanel, can_chat, send_message, unread, threads
 import test_data as data
 import db
 
@@ -46,15 +46,13 @@ class ChatTests(TempDatabase):
         host = Workspace(home)
         self.addCleanup(host.close)
         host.show()
-        self.assertIn('1', home.btnMessages.text())
-        bell = next(b for b in home.findChildren(QToolButton) if b.text().startswith('Уведомления'))
-        bell.click()
-        feed = home._form_overlay.form
-        next(btn for key, row, btn in feed.items if key.startswith('chat-')).click()
-        chat = host.currentWidget()
-        self.assertIsInstance(chat, MessagesWindow)
+        self.assertIn('1', home.chatButton.text())
+        home.chatButton.click()
+        self.assertIs(host.currentWidget(), home)
+        chat = home._form_overlay.form
+        self.assertIsInstance(chat, ChatPanel)
         self.assertEqual(chat.peer, 2)
-        self.assertEqual(chat.btnMessages.text(), 'Сообщения')
+        self.assertEqual(home.chatButton.text(), 'Чат')
         self.assertTrue(data.MESSAGES[0].get('read_at'))
         chat.entry.setText('Б'*2000)
         QTest.keyClick(chat.entry, Qt.Key.Key_Return)
@@ -85,11 +83,15 @@ class ChatTests(TempDatabase):
             self.app.processEvents()
             self.assertTrue(page.chatBtn.isVisible())
             page.chatBtn.click()
-            chat = host.currentWidget()
+            chat = page._form_overlay.form
             self.assertEqual(chat.peer, peer)
-            chat.btnCatalog.click()
-            host.currentWidget().btnMessages.click()
-            self.assertIs(host.currentWidget(), chat)
+            chat.entry.setText('Черновик')
+            page._form_overlay.close_panel()
+            self.assertIs(host.currentWidget(), page)
+            page.chatButton.click()
+            chat = page._form_overlay.form
+            chat.choose(peer)
+            self.assertEqual(chat.entry.text(), 'Черновик')
             chat.searchEdit.setText('Другой')
             self.assertEqual(chat.people.count(), int(page.user is self.s))
             host.close()
@@ -110,22 +112,18 @@ class ChatTests(TempDatabase):
         show_form(home, form, 'Опека')
         form.agreeCheckBox.setChecked(True)
         form.sendBtn.click()
-        chat = host.currentWidget()
+        chat = home._form_overlay.form
         self.assertEqual(chat.peer, self.s['id'])
-        self.assertEqual(chat.btnMessages.text(), 'Сообщения')
+        self.assertEqual(home.chatButton.text(), 'Чат')
         chat.entry.setText('Когда можно приехать?')
         chat.sendBtn.click()
         other = CatalogWindow(self.s)
         window = Workspace(other)
         self.addCleanup(window.close)
         window.show()
-        bell = next(b for b in other.findChildren(QToolButton) if b.text().startswith('Уведомления'))
-        bell.click()
-        feed = other._form_overlay.form
-        self.assertEqual(len(feed.links), 1)
-        next(iter(feed.links.values()))[0].click()
-        self.assertEqual(window.currentWidget().peer, self.u['id'])
-        self.assertEqual(window.currentWidget().btnMessages.text(), 'Сообщения')
+        other.chatButton.click()
+        self.assertEqual(other._form_overlay.form.peer, self.u['id'])
+        self.assertEqual(other.chatButton.text(), 'Чат')
         decisions.reject(self.s, data.RENTALS[0], 'Нужна встреча')
         db.save()
         db.init()

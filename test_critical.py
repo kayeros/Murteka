@@ -45,6 +45,52 @@ class TempDatabase(unittest.TestCase):
 
 
 class CriticalTests(TempDatabase):
+    def test_account_phone(self):
+        from register import RegisterWindow
+        self.s['phone'] = '8 (912) 111 11 11'
+        self.u['phone'] = '+7(912)222-22-22'
+        db.save()
+        for shelter in (False, True):
+            form = RegisterWindow(None)
+            form.shelterRadio.setChecked(shelter)
+            form.nameEdit.setText('Тест')
+            form.loginEdit.setText('NewLogin')
+            form.passwordEdit.setText('pass123')
+            form.password2Edit.setText('pass123')
+            form.phoneEdit.setText('+7(912)111-11-11')
+            form.register()
+            self.assertIn('уже привязан', form.errorLabel.text())
+            self.assertEqual(len(data.USERS), 2)
+        self.s['phone'] = '+7(912)111-11-11'
+        for account, other in ((self.s, self.u), (self.u, self.s)):
+            profile = ShelterWindow(account)
+            profile.editProfileBtn.click()
+            read = profile.read_shelter_form if account is self.s else profile.read_user_form
+            profile.editPhone.setText(account['phone'])
+            read()
+            profile.editPhone.setText(other['phone'])
+            with self.assertRaisesRegex(ValueError, 'уже привязан'):
+                read()
+        self.s['phone'] = self.u['phone']
+        with self.assertRaisesRegex(ValueError, 'уже привязан'):
+            db.save()
+
+    def test_review_photo_upgrade(self):
+        from contextlib import closing
+        with closing(sqlite3.connect(db.DB_PATH)) as con, con:
+            con.execute('DROP TABLE reviews')
+            con.execute('CREATE TABLE reviews (id INTEGER PRIMARY KEY, shelter_id INTEGER, '
+                        'user_id INTEGER, rating INTEGER, text TEXT, extra TEXT, pos INTEGER)')
+            con.execute("INSERT INTO reviews VALUES(1,1,2,5,'Отлично',NULL,0)")
+        db.init()
+        photo = Path('images/logo.png').read_bytes()
+        data.REVIEWS[0]['photo_data'] = photo
+        db.save()
+        data.REVIEWS.clear()
+        db.init()
+        self.assertEqual(data.REVIEWS[0]['photo_data'], photo)
+        self.assertEqual(data.REVIEWS[0]['text'], 'Отлично')
+
     def test_other_writer(self):
         subprocess.run([sys.executable, '-c', """
 from pathlib import Path

@@ -5,7 +5,7 @@ from PyQt6 import uic
 from PyQt6.QtWidgets import QApplication, QWidget
 
 import test_data
-from validators import check_no_special
+from validators import check_account_phone, check_name, check_no_special
 from ux import EnterFlow
 from PyQt6.QtCore import Qt
 
@@ -75,13 +75,17 @@ class RegisterWindow(QWidget):
 
             check_no_special(login, 'Логин')
             # в названиях приютов встречаются кавычки-ёлочки и дефис
-            check_no_special(name, 'Имя', extra='-«»')
+            if self.shelterRadio.isChecked():
+                check_name(name, 'Название приюта', extra='-«»')
+            else:
+                check_no_special(name, 'Имя', extra='-«»')
             check_no_special(password, 'Пароль')
             check_no_special(password2, 'Повтор пароля')
 
             if not self.phoneEdit.hasAcceptableInput():
                 raise ValueError('Введите телефон полностью')
 
+            check_account_phone(phone, test_data.USERS)
             for user in test_data.USERS:
                 if user['login'] == login:
                    raise ValueError('Логин занят')

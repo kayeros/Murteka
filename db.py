@@ -34,7 +34,7 @@ TABLES = {
     'rentals': ('RENTALS', ['pet_id', 'user_id', 'date_from', 'date_to', 'status']),
     'adoptions': ('ADOPTIONS', ['pet_id', 'user_id', 'reason', 'phone', 'status']),
     'messages': ('MESSAGES', ['sender_id', 'recipient_id', 'body', 'sent_at', 'read_at']),
-    'reviews': ('REVIEWS', ['shelter_id', 'user_id', 'rating', 'text']),
+    'reviews': ('REVIEWS', ['shelter_id', 'user_id', 'rating', 'text', 'photo_data']),
     'complaints': ('COMPLAINTS', ['shelter_id', 'user_id', 'reason', 'text']),
 }
 
@@ -56,11 +56,15 @@ def _connect():
 
 def _create_schema(conn):
     for table, (_, columns) in TABLES.items():
-        cols = ',\n    '.join(f'{c} {"INTEGER" if c in INT_COLUMNS else "TEXT"}' for c in columns)
+        types = {c: 'INTEGER' for c in INT_COLUMNS}
+        types['photo_data'] = 'BLOB'
+        cols = ',\n    '.join(f'{c} {types.get(c, "TEXT")}' for c in columns)
         # extra: JSON с полями, которых нет в схеме (чтобы ничего не терялось при новых ключах в словарях)
         # pos: место записи в списке (порядок строк в каталоге и таблицах должен сохраняться)
         conn.execute(f'CREATE TABLE IF NOT EXISTS {table} (\n    id INTEGER PRIMARY KEY,\n    {cols},\n'
                      f'    extra TEXT,\n    pos INTEGER\n)')
+    if 'photo_data' not in {row[1] for row in conn.execute('PRAGMA table_info(reviews)')}:
+        conn.execute('ALTER TABLE reviews ADD COLUMN photo_data BLOB')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_pets_shelter ON pets(shelter_id)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_rentals_user ON rentals(user_id)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_adoptions_user ON adoptions(user_id)')
@@ -165,6 +169,18 @@ def save():
     current = _snapshot()
     if current == _last_saved:
         return False
+    # Старые дубли не блокируют автосохранение, но новые связи запрещены.
+    from validators import phone_key
+    pos = TABLES['users'][1].index('phone') + 1
+    old = {row[0]: phone_key(row[pos]) for row in (_last_saved or {}).get('users', [])}
+    owners = {}
+    for row in current['users']:
+        key = phone_key(row[pos])
+        if key is None:
+            continue
+        first = owners.setdefault(key, row[0])
+        if first != row[0] and (old.get(first) != key or old.get(row[0]) != key):
+            raise ValueError('Этот номер телефона уже привязан к другому аккаунту')
     with closing(_connect()) as conn, conn:
         updated = conn.execute('UPDATE app_revision SET version=version+1 WHERE id=1 AND version=?',
                                (_revision,))

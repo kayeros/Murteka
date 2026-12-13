@@ -10,7 +10,7 @@ from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
 import test_data
 from navigation import setup_navigation
-from validators import check_no_special, check_not_empty, check_phone
+from validators import check_name, check_no_special, check_not_empty, check_account_phone
 from ux import add_host_shortcut, clickable
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -553,7 +553,7 @@ class ShelterWindow(QMainWindow):
         if nick and not re.fullmatch(r'[A-Za-z0-9_.]{3,20}', nick):
             raise ValueError('Ник: 3-20 символов, латинские буквы, цифры, _ и точка')
         check_not_empty(phone, 'Телефон не может быть пустым')
-        check_phone(phone)
+        check_account_phone(phone, test_data.USERS, self.user['id'])
         if email and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[A-Za-z]{2,}', email):
             raise ValueError('Почта: введите адрес вида name@example.com')
         for prefix in ('https://t.me/', 'http://t.me/', 't.me/', '@'):
@@ -834,9 +834,9 @@ class ShelterWindow(QMainWindow):
         about = self.editAbout.toPlainText().strip()
 
         check_not_empty(name, 'Название не может быть пустым')
-        check_no_special(name, 'Название', extra='-«»')
+        check_name(name, 'Название приюта', extra='-«»')
         check_not_empty(phone, 'Телефон не может быть пустым')
-        check_phone(phone)
+        check_account_phone(phone, test_data.USERS, self.user['id'])
         for prefix in ('https://', 'http://'):
             if site.lower().startswith(prefix):
                 site = site[len(prefix):]
