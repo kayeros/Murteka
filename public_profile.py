@@ -30,6 +30,8 @@ def show_profile(source, uid):
         if not online.session or 'login' in person:
             person = dict(person, about='')
     profile = PublicProfile(person)
+    page = host.host if isinstance(host, PanelOverlay) else host.currentWidget() if isinstance(host, QStackedWidget) else host
+    viewer = getattr(page, 'user', {})
     if isinstance(host, PanelOverlay):
         # Keep the draft, scroll position and current conversation intact.
         host.panel.hide()
@@ -66,6 +68,17 @@ def show_profile(source, uid):
         profile.hide()
         restore()
         profile.deleteLater()
+
+    from messages import can_chat, open_chat, ChatPanel
+    if viewer.get('role') == 'user' and person['role'] == 'user' and can_chat(viewer, uid):
+        def write():
+            back()
+            if isinstance(host, PanelOverlay) and isinstance(host.form, ChatPanel):
+                host.form.choose(uid)
+            else:
+                open_chat(page, uid)
+        profile.write.clicked.connect(write)
+        profile.write.show()
 
     from ux import add_shortcut
     profile.back.clicked.connect(back)
@@ -132,11 +145,20 @@ class PublicProfile(QWidget):
         if nick and not shelter:
             info.addWidget(caption('@'+nick,14,True,'#3069A3'))
         info.addWidget(caption('О приюте' if shelter else 'О себе',14,True,'#2E659C'))
-        about = caption(person.get('about') or 'Описание пока не добавлено',14)
+        about = caption(person.get('about') or ('Описание пока не добавлено' if shelter else 'Нет публичного описания'),14)
         about.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         info.addWidget(about)
+        telegram = (person.get('telegram') or '').strip().lstrip('@')
+        if telegram and (shelter or person.get('public_telegram') is True):
+            contact = caption('Telegram  ·  @' + telegram,14,True,'#2E659C')
+            contact.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            info.addWidget(contact)
         info.addStretch()
         root.addWidget(identity)
+        self.write = QPushButton('Написать сообщение')
+        self.write.setStyleSheet('QPushButton{background:#2E659C;color:white;font-size:14px;font-weight:700;padding:10px 18px;border-radius:9px;} QPushButton:hover{background:#245483;}')
+        self.write.hide()
+        root.addWidget(self.write, alignment=Qt.AlignmentFlag.AlignRight)
         if shelter:
             pets = [p for p in data.PETS if p['shelter_id']==person['id'] and not p.get('archived')]
             root.addWidget(caption(f'Питомцы  ·  {len(pets)}',16,True,'#2E659C'))
@@ -157,6 +179,6 @@ class PublicProfile(QWidget):
                 scroll.setWidget(feed)
                 root.addWidget(scroll)
         self.setMaximumWidth(720)
-        self.setMaximumHeight(600 if shelter else max(300,self.sizeHint().height()))
+        self.setMaximumHeight(600 if shelter else max(365,self.sizeHint().height()+60))
         self.setMinimumWidth(540)
 

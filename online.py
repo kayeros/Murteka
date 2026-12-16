@@ -1,5 +1,7 @@
 """Опциональный режим общей базы. Локальные данные в него не копируются."""
 import base64
+import time
+from http.client import HTTPException
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
@@ -32,13 +34,26 @@ class Client:
         self.url = url
         self.token = ''
 
-    def call(self, op, **params):
+    def call(self, op, *, quick=False, **params):
+        if quick:
+            return self._request(op,params,timeout=6)
+        # Never replay a mutation on an ambiguous response.
+        retry = op == 'guest' or (op == 'sync' and not params.get('changes'))
+        try:
+            return self._request(op, params)
+        except OSError:
+            if not retry:
+                raise
+            time.sleep(.4)
+            return self._request(op, params)
+
+    def _request(self, op, params, timeout=20):
         headers = {'Content-Type':'application/json'}
         if self.token:
             headers['Authorization'] = 'Bearer ' + self.token
         req = Request(self.url+'/'+op, json.dumps(params,ensure_ascii=False).encode(),headers)
         try:
-            with self.opener.open(req, timeout=12) as res:
+            with self.opener.open(req, timeout=timeout) as res:
                 return json.load(res)
         except HTTPError as exc:
             with exc:
@@ -46,8 +61,12 @@ class Client:
                     detail = json.load(exc).get('error')
                 except ValueError:
                     detail = None
+            if exc.code >= 500 or exc.code in (408,429):
+                raise OSError('Сервер временно недоступен. Повторите попытку позже.') from None
             raise ValueError(detail or 'Ошибка сервера Муртеки') from None
-        except (OSError,ValueError) as exc:
+        except TimeoutError as exc:
+            raise OSError('Сервер не ответил вовремя. Повторите попытку.') from exc
+        except (OSError,ValueError,HTTPException) as exc:
             raise OSError('Нет связи с сервером Муртеки. Проверьте подключение.') from exc
 
 
@@ -68,7 +87,13 @@ class Session:
         self.api = Client(url)
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.cache = TemporaryDirectory(prefix='murteka-')
+        self.offline = False
+        self.saved = self.reconnect = None
+        self.cache_enabled = False
+        self.catalog_stamp = None
         self.pending = None
+        self.retry_at = 0
+        self.failures = 0
         self.media = {}
         self.active = False
         for k in TABLES:
@@ -77,13 +102,45 @@ class Session:
     def photo(self, kind, i):
         return str(Path(self.cache.name)/f'{kind}_{i}.png')
 
-    def login(self, login=None, password=None):
+    def has_cache(self):
+        import remembered
+        return self.cache_enabled and remembered.location(self.api.url).with_suffix('.catalog').is_file()
+
+    def resume(self, saved):
+        import remembered
+        uid, token = saved
+        self.api.token = token
         try:
-            result = self.api.call('login', login=login,password=password) if login else self.api.call('guest')
-        except OSError as exc:
-            raise ValueError(str(exc)) from exc
+            result = self.api.call('sync', changes=[], quick=self.has_cache())
+            if result.get('uid', uid) != uid or not any(u['id']==uid for u in result['state']['USERS']):
+                raise ValueError('Войдите заново.')
+            self.saved = saved
+            self.install(result)
+        except ValueError:
+            remembered.forget(self.api.url)
+            raise
+        finally:
+            self.api.token = ''
+        self.api.token = token
+        self.retry_at = self.failures = 0
+        self.active = True
+        return data.find_by_id(data.USERS,uid)
+
+    def login(self, login=None, password=None, remember=None):
+        result = self.api.call('login', login=login,password=password,remember=bool(remember)) if login else self.api.call('guest',quick=self.has_cache())
+        self.saved = None
+        if remember is not None:
+            import remembered
+            remembered.forget(self.api.url)
+            if login and remember:
+                try:
+                    remembered.save(self.api.url,result['uid'],result['token'])
+                    self.saved = (result['uid'],result['token'])
+                except OSError:
+                    raise ValueError('Не удалось запомнить вход. Снимите галочку и повторите.') from None
         self.api.token = result.get('token','')
         self.install(result)
+        self.retry_at = self.failures = 0
         self.active = True
         return data.find_by_id(data.USERS,result.get('uid'))
 
@@ -100,6 +157,12 @@ class Session:
     def install(self, result):
         self.revision = result['revision']
         self.media.update(result['media'])
+        if self.cache_enabled and not self.offline:
+            import offline
+            try:
+                self.catalog_stamp = offline.write(self.api.url,result['state'],self.media,self.saved,self.catalog_stamp)
+            except OSError:
+                pass
         for k, rows in result['state'].items():
             records = getattr(data,k)
             old = {r['id']:r for r in records}
@@ -122,7 +185,27 @@ class Session:
     def start(self):
         current = snapshot()
         ops = [[k,i,self.encode(k,a),self.encode(k,b)] for k,i,a,b in diff(self.base,current)]
-        self.pending = (current,self.pool.submit(self.api.call,'sync',revision=self.revision,changes=ops,known=list(self.media)))
+        for k, _, before, after in ops:
+            if k == 'MESSAGES' and before and after:
+                # Read receipts do not need the photo to be uploaded again.
+                before.pop('photo_data', None)
+                after.pop('photo_data', None)
+        self.pending = (current,self.pool.submit(self.exchange, self.revision, ops, list(self.media)))
+
+    def exchange(self, revision, ops, known):
+        try:
+            return self.api.call('sync',revision=revision,changes=ops,known=known)
+        except ValueError as exc:
+            if not ops or not any(k in ('ADOPTIONS','RENTALS') for k,*_ in ops):
+                raise
+            fresh = self.api.call('sync',known=known)
+            busy = {p['id'] for p in fresh['state']['PETS'] if p['status']=='усыновлён'}
+            blocked = {row['pet_id'] for k,i,old,row in ops
+                       if k in ('ADOPTIONS','RENTALS') and row and row['pet_id'] in busy}
+            if not blocked:
+                raise
+            fresh['_blocked'] = blocked
+            return fresh
 
     def finish(self):
         sent, future = self.pending
@@ -130,7 +213,14 @@ class Session:
         result = future.result()
         if 'state' not in result:
             return False
-        local = list(diff(sent,snapshot()))
+        blocked = result.pop('_blocked', set())
+        self.conflict = bool(blocked)
+        local = list(diff(self.base if blocked else sent,snapshot()))
+        if blocked:
+            # Restore the server decision while keeping unrelated pending edits.
+            local = [(k,i,prev,row) for k,i,prev,row in local
+                     if not (k=='PETS' and i in blocked or
+                             k in ('ADOPTIONS','RENTALS') and (row or prev)['pet_id'] in blocked)]
         self.install(result)
         for k,i,prev,row in local:
             table = getattr(data,k)
@@ -151,10 +241,74 @@ class Session:
                 self.start()
                 self.finish()
 
+    def open_cached(self, saved):
+        import offline
+        cached = offline.read(self.api.url,saved,TABLES) if self.cache_enabled else None
+        if not cached:
+            return None
+        user, result = cached
+        self.saved = saved
+        self.offline = True
+        self.active = False
+        self.api.token = ''
+        self.retry_at = time.monotonic()+5
+        self.install(result)
+        return user
+
+    def reconnect_tick(self, workspace, page):
+        if time.monotonic()<self.retry_at:
+            return
+        if self.reconnect is None:
+            client = Client(self.api.url)
+            if self.saved:
+                client.token = self.saved[1]
+            self.reconnect = self.pool.submit(client.call,'sync' if self.saved else 'guest')
+            return
+        if not self.reconnect.done() or getattr(page,'_form_overlay',None):
+            return
+        job, self.reconnect = self.reconnect, None
+        try:
+            result = job.result()
+            if self.saved and result.get('uid') != self.saved[0]:
+                raise ValueError('Войдите заново')
+        except OSError:
+            self.retry_at = time.monotonic()+15
+            return
+        except ValueError:
+            from navigation import logout
+            logout(page)
+            return
+        from catalog import CatalogWindow
+        from login import GUEST_USER
+        from shelters_cat import SheltersWindow
+        favorite = getattr(page,'favorites_only',False)
+        self.offline = False
+        self.install(result)
+        self.api.token = self.saved[1] if self.saved else ''
+        self.active = True
+        self.retry_at = self.failures = 0
+        user = data.find_by_id(data.USERS,self.saved[0]) if self.saved else dict(GUEST_USER)
+        for old in list(workspace.pages.values()):
+            workspace.removeWidget(old)
+            old.deleteLater()
+        workspace.pages.clear()
+        new = SheltersWindow(user) if isinstance(page,SheltersWindow) else CatalogWindow(user,favorites_only=favorite)
+        workspace.display(new)
+        new.statusBar().showMessage('Связь восстановлена. Данные обновлены',4000)
+
     def logout(self):
-        self.flush()
-        if self.api.token:
-            self.api.call('logout')
+        import remembered
+        if os.name == 'nt':
+            remembered.forget(self.api.url)
+        try:
+            self.flush()
+            if self.api.token:
+                self.api.call('logout')
+        except ValueError as exc:
+            if 'Сеанс истёк' not in str(exc):
+                raise
+        self.offline = False
+        self.saved = self.reconnect = None
         self.api.token = ''
         self.media.clear()
         for path in Path(self.cache.name).glob('*.png'):
@@ -164,7 +318,7 @@ class Session:
             getattr(data,k).clear()
 
     def tick(self):
-        if not self.active or not self.api.token:
+        if not self.offline and (not self.active or not self.api.token):
             return
         from PyQt6.QtWidgets import QApplication
         from navigation import Workspace, refresh_menu
@@ -178,13 +332,35 @@ class Session:
             return
         page = workspace.currentWidget()
         page = getattr(page, 'source_page', page)
+        if self.offline:
+            self.reconnect_tick(workspace,page)
+            return
         try:
             if not self.pending:
+                if time.monotonic() < self.retry_at:
+                    return
                 self.start()
                 return
-            if not self.pending[1].done() or not self.finish():
+            if not self.pending[1].done():
                 return
-        except (ValueError,OSError) as exc:
+            from notification_sound import incoming, notify
+            previous = incoming(page.user)
+            changed = self.finish()
+            if self.failures:
+                page.statusBar().showMessage('Связь восстановлена', 3000)
+                self.failures = self.retry_at = 0
+            if changed and self.conflict:
+                page.statusBar().showMessage('Питомец уже усыновлён. Заявки обновлены с сервера.', 10000)
+            if not changed:
+                return
+            notify(page.user, previous)
+        except OSError as exc:
+            self.failures += 1
+            delay = min(30, 2 ** min(5,self.failures))
+            self.retry_at = time.monotonic() + delay
+            page.statusBar().showMessage(f'Нет связи с сервером. Повтор через {delay} с. Изменения ещё не синхронизированы.')
+            return
+        except ValueError as exc:
             page.statusBar().showMessage('Не синхронизировано. ' + str(exc), 6000)
             return
         refresh_menu(page)
@@ -208,6 +384,7 @@ session = None
 def init():
     global session
     session = Session(URL)
+    session.cache_enabled = os.name == "nt"
 
 
 def store_photo(row, path):

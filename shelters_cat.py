@@ -183,6 +183,9 @@ class SheltersWindow(QMainWindow):
         self.searchEdit.textChanged.connect(lambda text: self.load_shelters(text.strip().lower()))
 
         # Подключаем кнопку "Оставить отзыв"
+        if user.get('offline'):
+            self.reviewBtn.setDisabled(True)
+            self.reviewBtn.setToolTip('Отзывы доступны при подключении к серверу')
         self.reviewBtn.clicked.connect(self.open_review)
 
         # Подключаем кнопку "Пожаловаться"

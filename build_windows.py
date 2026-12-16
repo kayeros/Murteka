@@ -26,11 +26,11 @@ for d in ['uic','Qt6/plugins/platforms','Qt6/plugins/styles','Qt6/plugins/imagef
     tree(qt/d,runtime/'PyQt6'/d)
 for d in qt.parent.glob('pyqt6*.dist-info'):
     if (d/'licenses').exists(): tree(d/'licenses',runtime/'licenses'/d.name)
-for d in ['fonts','images']:
+for d in ['fonts','images','sounds']:
     tree(Path(d),app/d)
 for pattern in ['*.ui','*.qss','*.py']:
     for f in Path('.').glob(pattern):
-        if f.name.startswith('test_') or f.stem in ('server','wsgi','catalog_transfer','build_windows'):continue
+        if f.name.startswith('test_') or f.stem in ('server','server_backup','server_mail','wsgi','catalog_transfer','build_windows'):continue
         copy(f,app/f)
 m=ast.parse(Path('test_data.py').read_text(encoding='utf8'))
 for node in m.body:

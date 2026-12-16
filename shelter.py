@@ -353,8 +353,11 @@ class ShelterWindow(QMainWindow):
         edit_layout.addWidget(self.make_field('ВКонтакте', self.editVk), 3, 0)
         edit_layout.addWidget(self.make_field('О себе (до 200 символов)', self.editAbout), 4, 0, 1, 2)
         from PyQt6.QtWidgets import QCheckBox
-        self.publicAbout = QCheckBox('Показывать «О себе» другим пользователям')
-        edit_layout.addWidget(self.publicAbout, 5, 0, 1, 2)
+        self.publicAbout = QCheckBox('Показывать «О себе»')
+        self.publicTelegram = QCheckBox('Показывать Telegram')
+        for col, field in enumerate((self.publicAbout, self.publicTelegram)):
+            field.setToolTip('Видно другим пользователям после входа в Муртеку')
+            edit_layout.addWidget(field, 5, col)
         self.editError = QLabel()
         self.editError.setWordWrap(True)
         self.editError.setStyleSheet('color:#F0745D;font-size:13px;font-weight:700;background:transparent;')
@@ -529,6 +532,7 @@ class ShelterWindow(QMainWindow):
         first, last = self.split_user_name()
         self.editFirst.setText(first)
         self.editLast.setText(last)
+        self.publicTelegram.setChecked(self.user.get('public_telegram') is True)
         self.publicAbout.setChecked(self.user.get('public_about') is True)
         self.editNick.setText(self.user.get('nick', ''))
         self.editPhone.setText(self.user['phone'])
@@ -592,6 +596,7 @@ class ShelterWindow(QMainWindow):
         self.user.update({
             'first_name': first, 'last_name': last, 'name': f'{first} {last}'.strip(),
             'public_about': self.publicAbout.isChecked(),
+            'public_telegram': self.publicTelegram.isChecked(),
             'nick': nick, 'phone': phone, 'email': email, 'telegram': tg, 'vk': vk, 'about': about,
         })
         if hasattr(self, 'shelterNameLabel'):

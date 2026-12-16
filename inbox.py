@@ -112,6 +112,13 @@ def install_tools(window):
         button('Жалобы', lambda: show_form(window, Complaints(user), 'Жалобы', max_size=(610, 610)))
     if hasattr(window, 'profileWidget'):
         button('Сменить пароль', account)
+        import online
+        if online.session:
+            from updates import attach
+            attach(window, button('Обновления', lambda: None))
+            from account import RecoveryForm
+            button('Привязать почту', lambda: show_form(window, RecoveryForm(user),
+                                                       'Почта для восстановления', max_size=(490, 440)))
     window.chatButton = button('Чат', lambda: open_chat(window))
     window.chatButton.setIcon(QIcon('images/messages.svg'))
     window.chatButton.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)

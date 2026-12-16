@@ -327,7 +327,10 @@ class CatalogWindow(QMainWindow):
         self.headerActions.addWidget(self.clearFavoritesBtn)
         self.resetBtn = QPushButton('Сбросить фильтры')
         self.resetBtn.clicked.connect(self.reset_filters)
-        self.favorites = self.btnFavorites if user['role'] == 'user' else QPushButton()
+        self.favorites = getattr(self, 'btnFavorites', None) or QPushButton()
+        if user.get('offline'):
+            self.rentBtn.hide()
+            self.adoptBtn.hide()
         self.favorites_only = favorites_only
         self.favorites.setChecked(favorites_only)
         self.resetBtn.setObjectName('catalogTool')
@@ -435,7 +438,7 @@ class CatalogWindow(QMainWindow):
                         or self.freeCheck.isChecked())
         self._unfiltered_state = None if filtered else self.catalog_state()
         self.resetBtn.setVisible(filtered)
-        self.clearFavoritesBtn.setVisible(self.favorites.isChecked() and bool(favorites))
+        self.clearFavoritesBtn.setVisible(not self.user.get('offline') and self.favorites.isChecked() and bool(favorites))
         self.btnCatalog.setChecked(not self.favorites.isChecked())
         self.setWindowTitle('Муртека · Избранное' if self.favorites.isChecked() else 'Муртека · Главная')
         self.header.setText('Избранное' if self.favorites.isChecked() else 'Каталог питомцев')

@@ -49,3 +49,97 @@ class PasswordForm(QWidget):
         host = self.window()
         self.close()
         show_info(host, 'Пароль изменён', 'При следующем входе используйте новый пароль.')
+
+class RecoveryForm(QWidget):
+    def __init__(self, user=None):
+        super().__init__()
+        from PyQt6.QtCore import QTimer
+        self.bind = user is not None
+        box = QVBoxLayout(self)
+        self.message = QLabel('Подтвердите адрес для восстановления доступа.' if self.bind else
+                              'Введите логин. Код придёт на заранее привязанную почту.')
+        self.message.setWordWrap(True)
+        box.addWidget(self.message)
+
+        def field(label, secret=False):
+            item = QLineEdit()
+            item.setPlaceholderText(label)
+            if secret:
+                item.setEchoMode(QLineEdit.EchoMode.Password)
+            box.addWidget(item)
+            return item
+
+        self.target = field('Электронная почта' if self.bind else 'Логин')
+        if self.bind:
+            self.target.setText(user.get('email') or '')
+            self.proof = field('Текущий пароль', True)
+        self.send = QPushButton('Получить код')
+        self.send.clicked.connect(lambda: self.submit(False))
+        box.addWidget(self.send)
+        self.code = field('Код из письма')
+        if not self.bind:
+            self.password = field('От 8 символов · буквы и цифры', True)
+            self.repeat = field('Повторите пароль', True)
+        self.confirm = QPushButton('Подтвердить почту' if self.bind else 'Сохранить пароль')
+        self.confirm.clicked.connect(lambda: self.submit(True))
+        box.addWidget(self.confirm)
+        box.addStretch()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.finish)
+        self.stage(False)
+
+    def stage(self, visible):
+        self.code.setVisible(visible)
+        self.confirm.setVisible(visible)
+        if not self.bind:
+            self.password.setVisible(visible)
+            self.repeat.setVisible(visible)
+
+    def submit(self, confirm):
+        target = self.target.text().strip()
+        if not target:
+            self.message.setText('Укажите почту.' if self.bind else 'Укажите логин.')
+            return
+        args = dict(email=target, proof=self.proof.text()) if self.bind else dict(login=target)
+        if confirm:
+            args['code'] = self.code.text()
+            if not self.bind:
+                try:
+                    check_new_password(self.password.text())
+                except ValueError as exc:
+                    self.message.setText(str(exc))
+                    return
+                if self.password.text() != self.repeat.text():
+                    self.message.setText('Пароли не совпадают')
+                    return
+                args['password'] = self.password.text()
+        self.confirming = confirm
+        op = ('bind_' if self.bind else 'reset_') + ('confirm' if confirm else 'request')
+        self.message.setText('Ждём ответа сервера…')
+        self.setEnabled(False)
+        self.job = online.session.pool.submit(online.session.api.call, op, **args)
+        self.timer.start(100)
+
+    def finish(self):
+        if not self.job.done():
+            return
+        self.timer.stop()
+        self.setEnabled(True)
+        try:
+            self.job.result()
+        except (ValueError, OSError) as exc:
+            self.message.setText(str(exc))
+            return
+        if self.confirming:
+            self.message.setText('Почта подтверждена.' if self.bind else 'Пароль изменён. Войдите с новым паролем.')
+            for item in self.findChildren(QLineEdit):
+                item.clear()
+                item.hide()
+            self.send.hide()
+            self.confirm.hide()
+        else:
+            self.stage(True)
+            self.send.setText('Получить код повторно')
+            self.message.setText(('Проверьте почту.' if self.bind else 'Если почта привязана, проверьте её.') +
+                                 ' Код действует 15 минут. Повторная отправка через минуту.')
+            self.code.setFocus()

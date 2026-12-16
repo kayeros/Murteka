@@ -1,5 +1,8 @@
 """Муртека. Сервер для небольшой группы, запускается за HTTPS-прокси."""
 import base64
+import logging
+import server_mail
+from server_backup import snapshot as backup_database
 import hashlib
 import hmac
 import json
@@ -67,7 +70,7 @@ def view(state, user):
             public = {'id','role','name','phone','site','telegram','vk','about','image'}
         elif row['id'] in linked:
             public = {'id','role','name','phone','telegram','vk','image','nick'}
-        elif row['id'] in authors:
+        elif row['id'] in authors or (user.get('role') == 'user' and row['role'] == 'user'):
             public = {'id','role','name'}
             if uid is not None:
                 public.update(('image','nick'))
@@ -75,6 +78,8 @@ def view(state, user):
             continue
         if uid is not None and row.get('public_about') is True:
             public.add('about')
+        if uid is not None and row.get('public_telegram') is True:
+            public.update(('telegram','public_telegram'))
         result['USERS'].append({k: row[k] for k in public if k in row})
     return result
 
@@ -109,7 +114,7 @@ def apply(state, user, table, identity, before, after):
         if key in row:
             require(isinstance(row[key], str) and len(row[key]) <= 10000)
     if table == 'USERS':
-        require(identity == uid and fields <= set('name phone site telegram vk about first_name last_name nick email public_about favorites seen_notices image'.split()))
+        require(identity == uid and fields <= set('name phone site telegram vk about first_name last_name nick email public_about public_telegram favorites seen_notices image'.split()))
         check_account_phone(row['phone'], rows, uid)
         check_name(row['name'], 'Имя', '-«»')
         for key in ('favorites','seen_notices'):
@@ -164,10 +169,10 @@ def apply(state, user, table, identity, before, after):
         if old:
             require(old['recipient_id'] == uid and fields <= {'read_at'} and row.get('read_at'))
         else:
-            require(fields <= {'id','sender_id','recipient_id','sent_at','body'} and row['sender_id'] == uid)
+            require(fields <= {'id','sender_id','recipient_id','sent_at','body','photo_data'} and row['sender_id'] == uid)
             peer = next(p for p in state['USERS'] if p['id'] == row['recipient_id'])
-            require(peer['id'] != uid and (shelter or peer['role'] == 'shelter'))
-            if not (shelter and peer['role'] == 'shelter'):
+            require(peer['id'] != uid)
+            if user['role'] != peer['role']:
                 sid, applicant = (uid,peer['id']) if shelter else (peer['id'],uid)
                 ids = {p['id'] for p in state['PETS'] if p['shelter_id'] == sid}
                 require(any(r['pet_id'] in ids and r['user_id'] == applicant for k in ('RENTALS','ADOPTIONS') for r in state[k]))
@@ -202,7 +207,7 @@ def connect():
         return psycopg.connect(url, sslmode='require', connect_timeout=10, prepare_threshold=None)
     require(not os.getenv('RENDER'), 'На Render требуется DATABASE_URL')
     DB.parent.mkdir(exist_ok=True, parents=True)
-    return sqlite3.connect(DB)
+    return sqlite3.connect(DB, timeout=10)
 
 
 def init():
@@ -211,6 +216,7 @@ def init():
             con.execute('CREATE SCHEMA IF NOT EXISTS murteka')
             con.execute('REVOKE ALL ON SCHEMA murteka FROM PUBLIC, anon, authenticated')
             con.execute('SET search_path TO murteka')
+        server_mail.init(con)
         con.execute('CREATE TABLE IF NOT EXISTS records (kind TEXT, id INTEGER, body TEXT NOT NULL, PRIMARY KEY(kind,id))')
         con.execute('CREATE TABLE IF NOT EXISTS media (digest TEXT PRIMARY KEY, content TEXT NOT NULL)')
         con.execute('CREATE TABLE IF NOT EXISTS sessions (key_hash TEXT PRIMARY KEY, uid INTEGER, expires BIGINT)')
@@ -221,13 +227,15 @@ def init():
 def pack_media(con, table, row, store):
     if not row:
         return
-    field = 'photo_data' if table == 'REVIEWS' else 'image'
+    field = 'photo_data' if table in ('REVIEWS','MESSAGES') else 'image'
     if not row.get(field):
         return
-    require(table in ('PETS','USERS','REVIEWS'))
+    require(table in ('PETS','USERS','REVIEWS','MESSAGES'))
     content = row[field]
     raw = base64.b64decode(content,validate=True)
     require(len(raw) <= 8*1024*1024, 'Слишком большое фото')
+    if table == 'MESSAGES':
+        require(len(raw)<=512*1024 and raw.startswith(b'\xff\xd8\xff') and raw.endswith(b'\xff\xd9'), 'Нужна фотография JPEG до 512 КБ')
     digest = hashlib.sha256(raw).hexdigest()
     if store:
         run(con,'INSERT INTO media VALUES(?,?) ON CONFLICT DO NOTHING',(digest,content))
@@ -236,13 +244,14 @@ def pack_media(con, table, row, store):
 
 def process(con, op, payload, token):
     if isinstance(con,sqlite3.Connection):
-        con.execute('BEGIN IMMEDIATE')
+        read_only = op == 'guest' or (op == 'sync' and not payload.get('changes'))
+        con.execute('BEGIN' if read_only else 'BEGIN IMMEDIATE')
     else:
         con.execute('SET search_path TO murteka')
         con.execute('LOCK TABLE revision IN EXCLUSIVE MODE')
     revision = con.execute('SELECT version FROM revision WHERE id=1').fetchone()[0]
     user_id = None
-    if op not in ('register','login','guest'):
+    if op not in ('register','login','guest','reset_request','reset_confirm'):
         hashed = hashlib.sha256(token.encode()).hexdigest()
         session = run(con,'SELECT uid FROM sessions WHERE key_hash=? AND expires>?',(hashed, int(time.time()))).fetchone()
         require(session, 'Сеанс истёк. Войдите заново.')
@@ -260,6 +269,8 @@ def process(con, op, payload, token):
     users = state['USERS']
     me = next((u for u in users if u['id'] == user_id), {})
     result = {}
+    if op in ('reset_request','reset_confirm','bind_request','bind_confirm'):
+        return server_mail.handle(con,op,payload,me,users,run,verify,password_fields)
     if op in ('login','register'):
         login = payload['login'].strip()
         match = next((u for u in users if u['login'].casefold()==login.casefold()),None)
@@ -278,17 +289,26 @@ def process(con, op, payload, token):
             me = match
             key = secrets.token_urlsafe(32)
             run(con,'DELETE FROM sessions WHERE expires<=?', (int(time.time()),))
-            run(con,'INSERT INTO sessions VALUES(?,?,?)',(hashlib.sha256(key.encode()).hexdigest(),me['id'],int(time.time())+86400))
+            run(con,'INSERT INTO sessions VALUES(?,?,?)',(hashlib.sha256(key.encode()).hexdigest(),me['id'],int(time.time())+86400*(30 if payload.get('remember') is True else 1)))
             result.update(token=key, uid=me['id'])
     elif op == 'password':
         verify(me, payload['proof'])
         me.update(password_fields(payload['password']))
+        run(con,'DELETE FROM mail_codes WHERE uid=?',(user_id,))
         run(con,'DELETE FROM sessions WHERE uid=? AND key_hash<>?',(user_id,hashed))
     elif op == 'sync':
         for table, identity, before, after in payload.get('changes', []):
             pack_media(con, table, before, False)
             pack_media(con, table, after, True)
             apply(state, me, table, identity, before, after)
+        # Another applicant may have submitted after the shelter loaded its screen.
+        adopted = {r['pet_id'] for r in state['ADOPTIONS'] if r['status']=='одобрено'}
+        for pending in state['RENTALS'] + state['ADOPTIONS']:
+            if pending['pet_id'] in adopted and pending['status']=='ожидает':
+                pending.update(status='отклонено',decision_reason='Питомец уже усыновлён')
+                pending.setdefault('initial_status','ожидает')
+                pending.setdefault('events',[]).append(dict(type='отклонено',at=datetime.now().isoformat(),
+                                                             reason=pending['decision_reason']))
         occupied = {}
         for table, status in (('RENTALS','на опеке'),('ADOPTIONS','усыновлён')):
             for row in state[table]:
@@ -301,7 +321,12 @@ def process(con, op, payload, token):
     else:
         require(op == 'guest')
     dirty = False
-    for table, rows in state.items():
+    if op in ('login','guest') or (op=='sync' and not payload.get('changes')):
+        original.clear()
+        changed_tables = ()
+    else:
+        changed_tables = state.items()
+    for table, rows in changed_tables:
         for row in rows:
             raw = json.dumps(row, ensure_ascii=False, sort_keys=True)
             if raw != original.pop((table,row['id']),None):
@@ -313,7 +338,7 @@ def process(con, op, payload, token):
         dirty = True
     if dirty:
         if any(k in ('USERS','PETS','REVIEWS') for k,i,b,a in payload.get('changes', [])):
-            used = {r[field] for k,field in [('PETS','image'),('USERS','image'),('REVIEWS','photo_data')]
+            used = {r[field] for k,field in [('PETS','image'),('USERS','image'),('REVIEWS','photo_data'),('MESSAGES','photo_data')]
                     for r in state[k] if r.get(field)}
             for digest, in con.execute('SELECT digest FROM media').fetchall():
                 if digest not in used:
@@ -321,8 +346,10 @@ def process(con, op, payload, token):
         con.execute('UPDATE revision SET version=version+1')
         revision += 1
     if op in ('sync','guest','login'):
+        if op == 'sync':
+            result['uid'] = user_id
         visible = view(state,me)
-        needed = {r[field] for k,field in [('PETS','image'),('USERS','image'),('REVIEWS','photo_data')]
+        needed = {r[field] for k,field in [('PETS','image'),('USERS','image'),('REVIEWS','photo_data'),('MESSAGES','photo_data')]
                   for r in visible[k] if r.get(field)}
         known = set(payload.get('known', []))
         media = {digest: run(con,'SELECT content FROM media WHERE digest=?',(digest,)).fetchone()[0]
@@ -331,10 +358,23 @@ def process(con, op, payload, token):
     return result
 
 
+def daily_backup():
+    if os.getenv('DATABASE_URL') or not os.getenv('MURTEKA_BACKUPS'):
+        return
+    try:
+        backup_database(DB, os.environ['MURTEKA_BACKUPS'])
+    except (OSError, sqlite3.Error, RuntimeError):
+        logging.exception('Murteka backup failed')
+
+
 def application(env, respond):
     status = '200 OK'
     try:
         if env['PATH_INFO'] == '/health':
+            with closing(connect()) as con:
+                if not isinstance(con,sqlite3.Connection):
+                    con.execute('SET search_path TO murteka')
+                require(con.execute('SELECT version FROM revision WHERE id=1').fetchone())
             payload = {'ok': True}
         else:
             length = int(env.get('CONTENT_LENGTH') or 0)
@@ -342,10 +382,17 @@ def application(env, respond):
             body = json.loads(env['wsgi.input'].read(length))
             with closing(connect()) as con, con:
                 payload = process(con, env['PATH_INFO'].strip('/'), body, env.get('HTTP_AUTHORIZATION','').removeprefix('Bearer '))
+            mail = payload.pop('_mail',None)
+            if mail:
+                server_mail.deliver(*mail)
+            if 'error' in payload:
+                status = '400 Bad Request'
+            daily_backup()
     except (ValueError,TypeError,StopIteration,KeyError,AttributeError,OverflowError,IndexError) as error:
         status = '400 Bad Request'
         payload = {'error': str(error) if type(error) is ValueError else 'Проверьте данные запроса'}
-    except Exception:
+    except Exception as exc:
+        logging.error('Murteka request failed: %s',type(exc).__name__)
         status = '503 Service Unavailable'
         payload = {'error':'Сервер временно недоступен'}
     respond(status,[('Content-Type','application/json; charset=utf-8'), ('Cache-Control','no-store')])

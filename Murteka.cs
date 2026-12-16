@@ -12,6 +12,7 @@ class Murteka {
             start.WorkingDirectory = dir;
             start.UseShellExecute = false;
             start.EnvironmentVariables["MURTEKA_URL"] = "https://murteka.pythonanywhere.com";
+            start.EnvironmentVariables["MURTEKA_LAUNCHER"] = Process.GetCurrentProcess().Id.ToString();
             using (var p = Process.Start(start)) {
                 p.WaitForExit();
                 if (p.ExitCode == 0) return;

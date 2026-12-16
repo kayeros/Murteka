@@ -27,7 +27,7 @@ def contacts(user):
             allowed.add(owner)
     return {p['id']: p for p in data.USERS if p['id'] != uid and (
         (p['role'] == 'shelter' and (shelter or p['id'] in allowed)) or
-        (p['role'] == 'user' and shelter and p['id'] in allowed))}
+        (p['role'] == 'user' and (not shelter or p['id'] in allowed)))}
 
 
 def can_chat(user, peer):
@@ -96,14 +96,76 @@ def now():
     return datetime.now().isoformat()
 
 
-def send_message(user, peer, body):
+PHOTO = 'Фотография'
+
+
+def prepare_photo(path):
+    from PyQt6.QtCore import QBuffer, QIODevice
+    from PyQt6.QtGui import QImageReader, QImage
+    reader = QImageReader(path)
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if bytes(reader.format()).lower() not in (b'png', b'jpeg', b'jpg') or not size.isValid() or size.width()*size.height()>32000000:
+        raise ValueError('Выберите JPG или PNG до 32 мегапикселей.')
+    image = reader.read()
+    if image.isNull():
+        raise ValueError('Не удалось открыть фотографию.')
+    for width in (1440, 1080, 800, 540):
+        if max(image.width(),image.height()) > width:
+            image = image.scaled(width,width,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
+        clean = QImage(image.size(), QImage.Format.Format_RGB32)
+        clean.fill(Qt.GlobalColor.white)
+        painter = QPainter(clean)
+        painter.drawImage(0,0,image)
+        painter.end()
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        if clean.save(buffer,'JPEG',83) and buffer.size() <= 512*1024:
+            return bytes(buffer.data())
+    raise ValueError('Не удалось сжать фотографию.')
+
+
+def thumbnail(raw, width, height):
+    from PyQt6.QtGui import QPixmap
+    pix = QPixmap()
+    pix.loadFromData(raw,'JPEG')
+    return pix.scaled(width,height,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
+
+
+class ChatPhoto(QLabel):
+    def __init__(self, raw):
+        super().__init__()
+        self.raw = raw
+        self.large = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip('Нажмите, чтобы изменить размер')
+        self.setStyleSheet('background:transparent;padding:0;border:none')
+        self.resize_photo()
+
+    def resize_photo(self):
+        width = max(100,self.parentWidget().width()-26) if self.parentWidget() else 240
+        pix = thumbnail(self.raw,min(width,760 if self.large else 240),640 if self.large else 210)
+        if pix.isNull():
+            self.setText('Фото недоступно')
+            return
+        self.setPixmap(pix)
+        self.setFixedSize(pix.size())
+
+    def mousePressEvent(self,event):
+        self.large = not self.large
+        self.resize_photo()
+
+
+def send_message(user, peer, body, photo=None):
     if not can_chat(user, peer):
         raise ValueError('Переписка недоступна')
-    body = body.strip()
+    body = body.strip() or (PHOTO if photo else '')
     if not 1 <= len(body) <= 2000:
         raise ValueError('Введите сообщение длиной до 2000 символов')
     message = dict(id=data.next_id(data.MESSAGES), sender_id=user['id'],
                    recipient_id=peer, body=body, sent_at=now())
+    if photo:
+        message['photo_data'] = photo
     data.MESSAGES.append(message)
     return message
 
@@ -198,13 +260,21 @@ class ChatPanel(QWidget):
         left = QVBoxLayout()
         columns.addLayout(left, 2)
         self.searchEdit = QLineEdit()
-        self.searchEdit.setPlaceholderText('Поиск диалогов')
+        self.searchEdit.setPlaceholderText('Поиск по имени или @нику')
         self.searchEdit.setClearButtonEnabled(True)
         left.addWidget(self.searchEdit)
         self.people = QListWidget()
         self.people.setObjectName('people')
         self.people.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         left.addWidget(self.people, 1)
+        from PyQt6.QtWidgets import QCheckBox
+        import notification_sound as sound
+        self.soundToggle = QCheckBox('Звук')
+        uid = self.user['id']
+        self.soundToggle.setChecked(sound.enabled(uid))
+        self.soundToggle.setToolTip('Звук новых сообщений и уведомлений на этом устройстве')
+        self.soundToggle.toggled.connect(lambda checked: sound.set_enabled(uid, checked))
+        left.addWidget(self.soundToggle, alignment=Qt.AlignmentFlag.AlignLeft)
         panel = QFrame()
         panel.setObjectName('conversation')
         columns.addWidget(panel, 4)
@@ -226,8 +296,24 @@ class ChatPanel(QWidget):
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         right.addWidget(self.scroll, 1)
+        self.photos = {}
+        self.preview = QWidget()
+        strip = QHBoxLayout(self.preview)
+        strip.setContentsMargins(0,0,0,0)
+        self.thumb = QLabel()
+        strip.addWidget(self.thumb)
+        strip.addWidget(QLabel('Фото готово к отправке'),1)
+        remove = QPushButton('Убрать ×')
+        remove.clicked.connect(self.remove_photo)
+        strip.addWidget(remove)
+        right.addWidget(self.preview)
+        self.preview.hide()
         line = QHBoxLayout()
         right.addLayout(line)
+        self.attach = QPushButton('+ Фото')
+        self.attach.setToolTip('Прикрепить JPG или PNG')
+        self.attach.clicked.connect(self.pick_photo)
+        line.addWidget(self.attach)
         self.entry = QLineEdit()
         self.entry.setPlaceholderText('Напишите сообщение')
         self.entry.setMaxLength(2000)
@@ -236,9 +322,41 @@ class ChatPanel(QWidget):
         line.addWidget(self.sendBtn)
         self.entry.returnPressed.connect(self.send)
         self.sendBtn.clicked.connect(self.send)
-        self.entry.textChanged.connect(lambda text: self.sendBtn.setEnabled(bool(text.strip())))
+        self.entry.textChanged.connect(self.update_send)
         self.searchEdit.textChanged.connect(self.fill)
         self.people.currentItemChanged.connect(self.select_contact)
+
+    def update_send(self):
+        self.sendBtn.setEnabled(bool(self.entry.text().strip() or self.photos.get(self.peer)))
+
+    def update_preview(self):
+        raw = self.photos.get(self.peer)
+        self.preview.setVisible(bool(raw))
+        if raw:
+            self.thumb.setPixmap(thumbnail(raw,96,66))
+        else:
+            self.thumb.clear()
+        self.update_send()
+
+    def remove_photo(self):
+        self.photos.pop(self.peer,None)
+        self.update_preview()
+
+    def pick_photo(self):
+        from PyQt6.QtWidgets import QFileDialog
+        peer = self.peer
+        path, _ = QFileDialog.getOpenFileName(self,'Выберите фотографию','','Фотографии (*.jpg *.jpeg *.png)')
+        if not path or peer != self.peer:
+            return
+        try:
+            self.photos[peer] = prepare_photo(path)
+        except ValueError as error:
+            self.empty.setText(str(error))
+            self.empty.show()
+            return
+        self.empty.hide()
+        self.update_preview()
+        self.entry.setFocus()
 
     def select_contact(self, item, previous):
         if item:
@@ -252,7 +370,7 @@ class ChatPanel(QWidget):
         self.people.clear()
         for key in sorted(chats, key=lambda k: chats[k][-1]['sent_at'] if chats[k] else '', reverse=True):
             person, history = people[key], chats[key]
-            if term not in person['name'].casefold():
+            if term not in person['name'].casefold() and term.lstrip('@') not in (person.get('nick') or '').casefold():
                 continue
             count = unread_count(key, history)
             last = history[-1] if history else None
@@ -281,6 +399,10 @@ class ChatPanel(QWidget):
                 title = title.removeprefix('Приют ').strip('«» ')
             top.addWidget(label(title, 'contactName'), 1)
             preview = last['body'] if last else 'Начать диалог'
+            if last and last.get('photo_data') and preview != PHOTO:
+                preview = 'Фото · '+preview
+            if not last and person.get('nick'):
+                preview = '@' + person['nick'].lstrip('@')
             if last and last.get('system'):
                 preview = last['title'] + ' · ' + preview
             if last and last.get('sender_id') == self.user['id']:
@@ -336,7 +458,8 @@ class ChatPanel(QWidget):
         self.entry.setText(self.drafts.get(self.peer, ''))
         self.entry.setVisible(bool(person) and peer != SUPPORT)
         self.sendBtn.setVisible(bool(person) and peer != SUPPORT)
-        self.sendBtn.setEnabled(bool(self.entry.text().strip()))
+        self.attach.setVisible(bool(person) and peer != SUPPORT)
+        self.update_preview()
         self.empty.setVisible(not history)
         self.scroll.setVisible(bool(history))
         self.empty.setText('Напишите первое сообщение' if person else
@@ -384,6 +507,11 @@ class ChatPanel(QWidget):
             return
         own = msg['sender_id'] == self.user['id']
         align = Qt.AlignmentFlag.AlignRight if own else Qt.AlignmentFlag.AlignLeft
+        if msg.get('photo_data'):
+            self.feed.addWidget(ChatPhoto(msg['photo_data']),alignment=align)
+            if msg['body'] == PHOTO:
+                self.feed.addWidget(Receipt(stamp,bool(msg.get('read_at')) if own else None),alignment=align)
+                return
         bubble = QTextBrowser()
         bubble.setFrameShape(QFrame.Shape.NoFrame)
         bubble.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -425,14 +553,15 @@ class ChatPanel(QWidget):
         bar.setValue(bar.maximum())
 
     def send(self):
-        if self.peer is None or not self.entry.text().strip():
+        if self.peer is None or not (self.entry.text().strip() or self.photos.get(self.peer)):
             return
         try:
-            message = send_message(self.user, self.peer, self.entry.text())
+            message = send_message(self.user, self.peer, self.entry.text(), self.photos.get(self.peer))
         except ValueError as error:
             self.empty.setText(str(error))
             self.empty.show()
             return
+        self.remove_photo()
         self.entry.clear()
         self.searchEdit.clear()
         self.follow = True

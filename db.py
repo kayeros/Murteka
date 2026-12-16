@@ -33,7 +33,7 @@ TABLES = {
     'pets': ('PETS', ['shelter_id', 'name', 'kind', 'breed', 'age', 'sex', 'description', 'status', 'photo']),
     'rentals': ('RENTALS', ['pet_id', 'user_id', 'date_from', 'date_to', 'status']),
     'adoptions': ('ADOPTIONS', ['pet_id', 'user_id', 'reason', 'phone', 'status']),
-    'messages': ('MESSAGES', ['sender_id', 'recipient_id', 'body', 'sent_at', 'read_at']),
+    'messages': ('MESSAGES', ['sender_id', 'recipient_id', 'body', 'sent_at', 'read_at', 'photo_data']),
     'reviews': ('REVIEWS', ['shelter_id', 'user_id', 'rating', 'text', 'photo_data']),
     'complaints': ('COMPLAINTS', ['shelter_id', 'user_id', 'reason', 'text']),
 }
@@ -63,6 +63,8 @@ def _create_schema(conn):
         # pos: место записи в списке (порядок строк в каталоге и таблицах должен сохраняться)
         conn.execute(f'CREATE TABLE IF NOT EXISTS {table} (\n    id INTEGER PRIMARY KEY,\n    {cols},\n'
                      f'    extra TEXT,\n    pos INTEGER\n)')
+    if 'photo_data' not in {row[1] for row in conn.execute('PRAGMA table_info(messages)')}:
+        conn.execute('ALTER TABLE messages ADD COLUMN photo_data BLOB')
     if 'photo_data' not in {row[1] for row in conn.execute('PRAGMA table_info(reviews)')}:
         conn.execute('ALTER TABLE reviews ADD COLUMN photo_data BLOB')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_pets_shelter ON pets(shelter_id)')

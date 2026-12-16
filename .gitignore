@@ -225,3 +225,5 @@ murteka.db
 /data/online.sqlite3*
 
 /murteka-catalog.pyz
+
+/.release-local/

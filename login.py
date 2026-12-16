@@ -45,6 +45,19 @@ class LoginWindow(QWidget):
         self.loginBtn.clicked.connect(self.login)
         self.forgotBtn.clicked.connect(self.forgot_password)
         self.guestBtn.clicked.connect(self.login_as_guest)
+        if online.session:
+            import remembered
+            from PyQt6.QtWidgets import QCheckBox
+            self.remember = QCheckBox('Запомнить')
+            self.remember.setChecked(True)
+            self.remember.setToolTip('Снимите галочку, если этим компьютером пользуются другие люди.')
+            self.verticalLayout.insertWidget(self.verticalLayout.indexOf(self.loginBtn),self.remember)
+            from updates import start_checks
+            start_checks()
+            saved = remembered.load(online.session.api.url) if sys.platform=='win32' else None
+            self.remember.setVisible(sys.platform=='win32')
+            if saved:
+                self.start_login(saved=saved)
         # Enter фиксирует поле, второй Enter переходит дальше (на пароле - входит)
         self.enter_flow = EnterFlow([self.loginEdit, self.passwordEdit], on_last=self.login)
 
@@ -99,17 +112,24 @@ class LoginWindow(QWidget):
         for control in (self.loginEdit, self.passwordEdit, self.loginBtn, self.registerBtn,
                         self.guestBtn, self.forgotBtn):
             control.setEnabled(not loading)
+        self.remember.setEnabled(not loading)
         self.progress.setVisible(loading)
         self.errorLabel.setStyleSheet('color: #3069A3;' if loading else 'color: #B73736;')
         self.errorLabel.setText('Подключаемся к серверу…' if loading else '')
 
-    def start_login(self, login=None, password=None):
+    def start_login(self, login=None, password=None, saved=None):
         if self.pending_login:
             return
         self.set_loading(True)
         self.elapsed.start()
-        self.guest_login = login is None
-        self.pending_login = online.session.pool.submit(online.session.login, login, password)
+        self.saved_login = saved
+        self.guest_login = login is None and not saved
+        if saved:
+            self.errorLabel.setText('Восстанавливаем сеанс…')
+            self.pending_login = online.session.pool.submit(online.session.resume, saved)
+        else:
+            remember = self.remember.isChecked() if sys.platform=='win32' else None
+            self.pending_login = online.session.pool.submit(online.session.login, login, password, remember)
         self.poll.start()
 
     def finish_login(self):
@@ -123,13 +143,21 @@ class LoginWindow(QWidget):
         self.set_loading(False)
         try:
             user = future.result()
-        except (ValueError, OSError) as exc:
+        except OSError as exc:
+            cached = online.session.open_cached(self.saved_login) if self.saved_login or self.guest_login else None
+            if cached:
+                self.open_catalog(cached)
+                return
+            self.errorLabel.setText('Нет связи. Попробуйте войти как гость для просмотра сохранённого каталога.' if not self.guest_login else 'Нет связи. Сохранённый каталог недоступен.')
+            return
+        except ValueError as exc:
             self.errorLabel.setText(str(exc))
             self.passwordEdit.setFocus()
             return
         except Exception:
             self.errorLabel.setText('Не удалось загрузить данные. Попробуйте ещё раз.')
             return
+        self.passwordEdit.clear()
         self.open_catalog(dict(GUEST_USER) if self.guest_login else user)
 
     def closeEvent(self, event):
@@ -143,6 +171,12 @@ class LoginWindow(QWidget):
         self.close()
 
     def forgot_password(self):
+        if online.session:
+            from account import RecoveryForm
+            form = RecoveryForm()
+            form.target.setText(self.loginEdit.text())
+            show_form(self, form, 'Восстановление пароля', max_size=(490, 510), grow_host_to=(510, 550))
+            return
         from dialogs import show_info
         show_info(self, 'Забыли пароль?', 'Для восстановления доступа обратитесь к администратору приложения.')
 

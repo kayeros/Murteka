@@ -177,8 +177,8 @@ class PetCardWindow(QWidget):
             self.saveBtn.hide()
             self.deleteBtn.hide()
             self.set_read_only(True)
-            self.adoptBtn.show()
-            self.rentBtn.show()
+            self.adoptBtn.setVisible(not self.user.get('offline'))
+            self.rentBtn.setVisible(not self.user.get('offline'))
         else:
             # Если зашел приют:
             self.adoptBtn.hide()

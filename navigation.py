@@ -158,6 +158,16 @@ def swap_window(old, new):
     old.close()
 
 
+def add_favorites_button(window):
+    from catalog import favorite_icon
+    window.btnFavorites = QPushButton('Избранное')
+    window.btnFavorites.setCheckable(True)
+    window.btnFavorites.setIcon(favorite_icon())
+    window.verticalLayout.insertWidget(window.verticalLayout.indexOf(window.btnMyApplications)+1,
+                                       window.btnFavorites)
+    window.btnFavorites.clicked.connect(lambda: go(window, 'btnFavorites'))
+
+
 def apply_role_menu(window):
     """Показывает разделы выбранной роли."""
     if window.user['role'] == 'guest':
@@ -169,17 +179,17 @@ def apply_role_menu(window):
         logout_btn = getattr(window, 'logoutBtn', None)
         if logout_btn is not None:
             logout_btn.setText('Войти')
+        if window.user.get('offline'):
+            window.statusBar().showMessage('Нет связи с сервером  ·  Только просмотр  ·  Данные на '+window.user['cached_at'])
+            if online.session and online.session.saved and logout_btn is not None:
+                logout_btn.setText('Выйти')
+            if 'favorites' in window.user:
+                add_favorites_button(window)
         return
     is_shelter = window.user['role'] == 'shelter'
     hidden = ('btnMyApplications',) if is_shelter else ('btnMyPets', 'btnRequests')
     if not is_shelter:
-        from catalog import favorite_icon
-        window.btnFavorites = QPushButton('Избранное')
-        window.btnFavorites.setCheckable(True)
-        window.btnFavorites.setIcon(favorite_icon())
-        window.verticalLayout.insertWidget(window.verticalLayout.indexOf(window.btnMyApplications)+1,
-                                           window.btnFavorites)
-        window.btnFavorites.clicked.connect(lambda: go(window, 'btnFavorites'))
+        add_favorites_button(window)
         stats_btn = getattr(window, 'btnStats', None)
         if stats_btn is not None:
             stats_btn.setText('Профиль')
@@ -272,7 +282,7 @@ def go(window, button_name):
     host = window.window()
     pages = host.pages if isinstance(host, Workspace) else {}
     if button_name == 'btnFavorites':
-        if window.user['role'] != 'user':
+        if not hasattr(window, 'btnFavorites'):
             return
         if isinstance(host, Workspace):
             catalog = pages.get('favorites')

@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:AssemblyTitle("Муртека")]
 [assembly:AssemblyProduct("Муртека")]
-[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyVersion("1.3.0.0")]
 
 class Wizard : Form {
     const string key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Murteka";
@@ -93,7 +93,7 @@ class Wizard : Form {
                 Directory.Move(stage,root);
                 shortcut(false,menu);shortcut(true,desktop);
                 using(var r=Registry.CurrentUser.CreateSubKey(key)){
-                    r.SetValue("DisplayName","Муртека");r.SetValue("DisplayVersion","1.0.0");
+                    r.SetValue("DisplayName","Муртека");r.SetValue("DisplayVersion","1.3.0");
                     r.SetValue("InstallLocation",root);r.SetValue("DisplayIcon",exe);
                     r.SetValue("UninstallString","\""+remove+"\"");
                     r.SetValue("NoModify",1);r.SetValue("NoRepair",1);r.SetValue("EstimatedSize",104000);
@@ -136,7 +136,7 @@ class Wizard : Form {
         var hint=new Label{Text="Для текущего пользователя  •  Требуется 110 МБ"};
         hint.SetBounds(34,202,530,38);
         option.SetBounds(32,156,520,34);option.Checked=true;option.Text="Создать ярлык на рабочем столе";
-        var menu=new CheckBox{Checked=true,Text="Добавить ярлык в меню «Пуск»"};
+        var menu=new CheckBox{Checked=false,Text="Добавить ярлык в меню «Пуск»"};
         menu.SetBounds(32,196,520,34);
         if(installed!=null){option.Checked=File.Exists(link(true));menu.Checked=File.Exists(link(false));}
         bar.SetBounds(34,200,536,12);bar.Visible=false;
@@ -198,6 +198,19 @@ class Wizard : Form {
                 uninstall();
             }
 #else
+            if(args.Length==2 && args[0]=="--update"){
+                if(installed==null || !File.Exists(exe) || !File.Exists(remove))
+                    throw new IOException("Сначала установите Муртеку.");
+                try{
+                    using(var parent=Process.GetProcessById(int.Parse(args[1]))){
+                        if(!parent.WaitForExit(60000))throw new IOException("Муртека ещё открыта. Повторите обновление.");
+                    }
+                }catch(ArgumentException){}
+                checkClosed();
+                install(File.Exists(link(true)),File.Exists(link(false)),n=>{});
+                Process.Start(exe);
+                return;
+            }
             Application.Run(new Wizard());
 #endif
         }catch(Exception e){MessageBox.Show(e.Message,"Муртека");}
