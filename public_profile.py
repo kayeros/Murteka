@@ -1,7 +1,7 @@
 """Просмотр общедоступной информации без выхода из текущего раздела."""
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton,
-                             QScrollArea, QVBoxLayout, QWidget, QStackedWidget)
+                             QScrollArea, QSizePolicy, QVBoxLayout, QWidget, QStackedWidget)
 
 import test_data as data
 from ux import clickable
@@ -110,6 +110,9 @@ class PublicProfile(QWidget):
         self.setWindowTitle('Муртека · ' + title)
         self.setStyleSheet("""
             QWidget#publicProfile {background:#F7F9FC; border-radius:18px;}
+            QScrollArea#publicPetsScroll, QWidget#publicPetsViewport {background:#F7F9FC;border:0;}
+            QWidget#publicPetsFeed {background:#F7F9FC;}
+            QFrame#publicPetRow {background:white;border:1px solid #D9E5F3;border-radius:10px;}
             QFrame#identity {background:white;border:1px solid #D9E5F3;border-radius:14px;}
             QLabel#avatar {background:#E7F1FF;color:#2E659C;border-radius:18px;font-size:38px;font-weight:800;}
             QPushButton#backProfile {background:white;color:#2E659C;font-size:14px;font-weight:700;
@@ -127,6 +130,7 @@ class PublicProfile(QWidget):
         root.addLayout(header)
         identity = QFrame()
         identity.setObjectName('identity')
+        identity.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         row = QHBoxLayout(identity)
         row.setContentsMargins(20,20,20,20)
         row.setSpacing(22)
@@ -148,6 +152,11 @@ class PublicProfile(QWidget):
         about = caption(person.get('about') or ('Описание пока не добавлено' if shelter else 'Нет публичного описания'),14)
         about.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         info.addWidget(about)
+        address = (person.get('address') or '').strip()
+        if shelter and address:
+            location = caption('Адрес: ' + address, 14, True, '#2E659C')
+            location.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            info.addWidget(location)
         telegram = (person.get('telegram') or '').strip().lstrip('@')
         if telegram and (shelter or person.get('public_telegram') is True):
             contact = caption('Telegram  ·  @' + telegram,14,True,'#2E659C')
@@ -164,20 +173,29 @@ class PublicProfile(QWidget):
             root.addWidget(caption(f'Питомцы  ·  {len(pets)}',16,True,'#2E659C'))
             if pets:
                 scroll = QScrollArea()
+                scroll.setObjectName('publicPetsScroll')
+                scroll.viewport().setObjectName('publicPetsViewport')
                 scroll.setFrameShape(QFrame.Shape.NoFrame)
                 scroll.setWidgetResizable(True)
                 feed = QWidget()
+                feed.setObjectName('publicPetsFeed')
                 body = QVBoxLayout(feed)
+                body.setContentsMargins(0, 0, 6, 0)
+                body.setSpacing(6)
                 for pet in pets:
-                    line = QHBoxLayout()
+                    card = QFrame()
+                    card.setObjectName('publicPetRow')
+                    line = QHBoxLayout(card)
+                    line.setContentsMargins(10, 6, 10, 6)
                     line.setSpacing(12)
                     line.addWidget(avatar(pet,48))
                     line.addWidget(caption(pet['name'],15,True),1)
                     line.addWidget(caption(pet.get('status',''),13))
-                    body.addLayout(line)
+                    body.addWidget(card)
                 body.addStretch()
                 scroll.setWidget(feed)
-                root.addWidget(scroll)
+                root.addWidget(scroll, 1)
+        root.addStretch(0 if shelter and pets else 1)
         self.setMaximumWidth(720)
         self.setMaximumHeight(600 if shelter else max(365,self.sizeHint().height()+60))
         self.setMinimumWidth(540)

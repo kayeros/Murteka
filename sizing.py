@@ -44,8 +44,10 @@ class WindowScale(QObject):
             window.contentWidget.setMaximumWidth(px(window.CONTENT_MAX_WIDTH))
             window.pic.setFixedSize(px(144), px(144))
             window.pic.setScaledContents(True)
-            window.profileWidget.setMaximumHeight(px(window.EDIT_HEIGHT if window.profileStack.currentIndex()
-                                                     else window.VIEW_HEIGHT))
+            if window.profileStack.currentIndex():
+                window.profileWidget.setMaximumHeight(px(window.EDIT_HEIGHT))
+            else:
+                window.fit_profile()
             for btn, height in ((window.editProfileBtn, 34), (window.changeLogoBtn, 32)):
                 btn.setFixedSize(px(194), px(height))
         window.setStyleSheet(scaled_style(self.base, factor))

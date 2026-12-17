@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:AssemblyTitle("Муртека")]
 [assembly:AssemblyProduct("Муртека")]
-[assembly:AssemblyVersion("1.3.0.0")]
+[assembly:AssemblyVersion("1.3.6.0")]
 
 class Wizard : Form {
     const string key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Murteka";
@@ -93,7 +93,7 @@ class Wizard : Form {
                 Directory.Move(stage,root);
                 shortcut(false,menu);shortcut(true,desktop);
                 using(var r=Registry.CurrentUser.CreateSubKey(key)){
-                    r.SetValue("DisplayName","Муртека");r.SetValue("DisplayVersion","1.3.0");
+                    r.SetValue("DisplayName","Муртека");r.SetValue("DisplayVersion","1.3.6");
                     r.SetValue("InstallLocation",root);r.SetValue("DisplayIcon",exe);
                     r.SetValue("UninstallString","\""+remove+"\"");
                     r.SetValue("NoModify",1);r.SetValue("NoRepair",1);r.SetValue("EstimatedSize",104000);

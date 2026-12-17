@@ -6,7 +6,7 @@ from PyQt6 import uic
 from PyQt6.QtWidgets import QComboBox, QCheckBox
 from PyQt6.QtWidgets import QApplication, QWidget, QFileDialog, QHBoxLayout, QVBoxLayout, QFrame, QLabel, QPushButton
 from PyQt6.QtGui import QPixmap, QPainter, QPainterPath, QColor, QFont
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 import test_data
 import decisions
 from dialogs import show_confirm
@@ -439,9 +439,40 @@ class PetCardWindow(QWidget):
             pixmap = QPixmap(pet_photo_name)
             rounded_pixmap = make_rounded_pixmap(pixmap, PHOTO_W, PHOTO_H, radius=18)
             self.photoLabel.setPixmap(rounded_pixmap)
+            image = pet.get('image') or ''
+            session = online.session
+            if session and not session.offline and image.startswith('preview:'):
+                self.load_original_photo(session, image)
         else:
             placeholder = make_placeholder_pixmap(PHOTO_W, PHOTO_H, radius=18)
             self.photoLabel.setPixmap(placeholder)
+
+    def load_original_photo(self, session, image):
+        if getattr(self, '_original_key', None) == image:
+            return
+        self._original_key = image
+        future = session.original_photo(self.pet_id, image.removeprefix('preview:'))
+        timer = QTimer(self)
+        timer.setInterval(100)
+
+        def finish():
+            if not future.done():
+                return
+            timer.stop()
+            timer.deleteLater()
+            pet = test_data.find_by_id(test_data.PETS, self.pet_id)
+            if self._pending_photo or not pet or pet.get('image') != image:
+                return
+            try:
+                raw = future.result()
+            except (OSError, ValueError):
+                return
+            pixmap = QPixmap()
+            if raw and pixmap.loadFromData(raw):
+                self.photoLabel.setPixmap(make_rounded_pixmap(pixmap, PHOTO_W, PHOTO_H, radius=18))
+
+        timer.timeout.connect(finish)
+        timer.start()
 
     def change_photo(self):
         file_name, _ = QFileDialog.getOpenFileName(self, "Выберите фото питомца", "", "Images (*.png *.jpg *.jpeg)")

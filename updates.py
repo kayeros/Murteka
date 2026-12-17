@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QProgressBar, QVB
 from online import NoRedirect
 from overlay import show_form
 
-VERSION = '1.3.0'
+VERSION = '1.3.6'
 BASE = 'https://murteka.pythonanywhere.com/updates/'
 pool = ThreadPoolExecutor(1)
 

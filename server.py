@@ -5,6 +5,9 @@ import server_mail
 from server_backup import snapshot as backup_database
 import hashlib
 import hmac
+import re
+from functools import lru_cache
+from io import BytesIO
 import json
 import os
 import secrets
@@ -67,7 +70,7 @@ def view(state, user):
         if row['id'] == uid:
             public = set(row) - {'salt','digest'}
         elif row['role'] == 'shelter':
-            public = {'id','role','name','phone','site','telegram','vk','about','image'}
+            public = {'id','role','name','phone','site','telegram','vk','about','image','address'}
         elif row['id'] in linked:
             public = {'id','role','name','phone','telegram','vk','image','nick'}
         elif row['id'] in authors or (user.get('role') == 'user' and row['role'] == 'user'):
@@ -110,11 +113,13 @@ def apply(state, user, table, identity, before, after):
     for k in fields - after.keys():
         row.pop(k, None)
     for key in ('name','breed','description','about','sex','site','telegram','vk','nick','email',
-                'phone','first_name','last_name','body','text','reply','reason','decision_reason'):
+                'phone','address','first_name','last_name','body','text','reply','reason','decision_reason'):
         if key in row:
             require(isinstance(row[key], str) and len(row[key]) <= 10000)
     if table == 'USERS':
-        require(identity == uid and fields <= set('name phone site telegram vk about first_name last_name nick email public_about public_telegram favorites seen_notices image'.split()))
+        require(identity == uid and fields <= set('name phone site telegram vk about address first_name last_name nick email public_about public_telegram favorites seen_notices image'.split()))
+        if 'address' in fields:
+            require(user['role'] == 'shelter' and isinstance(row.get('address'), str) and len(row['address']) <= 200)
         check_account_phone(row['phone'], rows, uid)
         check_name(row['name'], 'Имя', '-«»')
         for key in ('favorites','seen_notices'):
@@ -232,6 +237,8 @@ def pack_media(con, table, row, store):
         return
     require(table in ('PETS','USERS','REVIEWS','MESSAGES'))
     content = row[field]
+    if not store and table in ('PETS','USERS') and re.fullmatch(r'[0-9a-f]{64}', content):
+        return
     raw = base64.b64decode(content,validate=True)
     require(len(raw) <= 8*1024*1024, 'Слишком большое фото')
     if table == 'MESSAGES':
@@ -242,16 +249,35 @@ def pack_media(con, table, row, store):
     row[field] = digest
 
 
+@lru_cache(maxsize=64)
+def thumbnail(digest, encoded):
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(BytesIO(base64.b64decode(encoded))) as image:
+            if image.width * image.height > 32_000_000:
+                return encoded
+            image = ImageOps.exif_transpose(image)
+            image.thumbnail((480, 480), Image.Resampling.LANCZOS)
+            output = BytesIO()
+            if 'A' in image.getbands() or 'transparency' in image.info:
+                image.convert('RGBA').save(output, 'PNG', optimize=True)
+            else:
+                image.convert('RGB').save(output, 'JPEG', quality=81, optimize=True)
+        return min((encoded, base64.b64encode(output.getvalue()).decode()), key=len)
+    except (ImportError, OSError, ValueError):
+        return encoded
+
+
 def process(con, op, payload, token):
     if isinstance(con,sqlite3.Connection):
-        read_only = op == 'guest' or (op == 'sync' and not payload.get('changes'))
+        read_only = op in ('guest', 'pet_photo') or (op == 'sync' and not payload.get('changes'))
         con.execute('BEGIN' if read_only else 'BEGIN IMMEDIATE')
     else:
         con.execute('SET search_path TO murteka')
         con.execute('LOCK TABLE revision IN EXCLUSIVE MODE')
     revision = con.execute('SELECT version FROM revision WHERE id=1').fetchone()[0]
     user_id = None
-    if op not in ('register','login','guest','reset_request','reset_confirm'):
+    if op not in ('register','login','guest','reset_request','reset_confirm') and (op != 'pet_photo' or token):
         hashed = hashlib.sha256(token.encode()).hexdigest()
         session = run(con,'SELECT uid FROM sessions WHERE key_hash=? AND expires>?',(hashed, int(time.time()))).fetchone()
         require(session, 'Сеанс истёк. Войдите заново.')
@@ -269,6 +295,12 @@ def process(con, op, payload, token):
     users = state['USERS']
     me = next((u for u in users if u['id'] == user_id), {})
     result = {}
+    if op == 'pet_photo':
+        pet = next((p for p in view(state, me)['PETS'] if p['id'] == payload.get('id')), None)
+        require(pet and pet.get('image'), 'Фото недоступно')
+        photo = run(con,'SELECT content FROM media WHERE digest=?',(pet['image'],)).fetchone()
+        require(photo, 'Фото недоступно')
+        return dict(image=photo[0],digest=pet['image'])
     if op in ('reset_request','reset_confirm','bind_request','bind_confirm'):
         return server_mail.handle(con,op,payload,me,users,run,verify,password_fields)
     if op in ('login','register'):
@@ -349,11 +381,22 @@ def process(con, op, payload, token):
         if op == 'sync':
             result['uid'] = user_id
         visible = view(state,me)
-        needed = {r[field] for k,field in [('PETS','image'),('USERS','image'),('REVIEWS','photo_data'),('MESSAGES','photo_data')]
-                  for r in visible[k] if r.get(field)}
         known = set(payload.get('known', []))
-        media = {digest: run(con,'SELECT content FROM media WHERE digest=?',(digest,)).fetchone()[0]
-                 for digest in needed - known}
+        media = {}
+        if payload.get('previews') is True:
+            visible['PETS'] = [row.copy() for row in visible['PETS']]
+        for table, field in [('PETS','image'),('USERS','image'),('REVIEWS','photo_data'),('MESSAGES','photo_data')]:
+            for row in visible[table]:
+                digest = row.get(field)
+                if not digest or digest in known:
+                    continue
+                preview = payload.get('previews') is True and table in ('PETS','USERS')
+                key = 'preview:' + digest if preview else digest
+                if preview:
+                    row[field] = key
+                if key not in known and key not in media:
+                    encoded = run(con,'SELECT content FROM media WHERE digest=?',(digest,)).fetchone()[0]
+                    media[key] = thumbnail(digest, encoded) if preview else encoded
         result.update(state=visible, revision=revision, media=media)
     return result
 
@@ -368,6 +411,16 @@ def daily_backup():
 
 
 def application(env, respond):
+    if env['REQUEST_METHOD'] in ('GET', 'HEAD') and env['PATH_INFO'] in {
+        '/shelters/dobrye-ruki', '/shelters/verny-drug', '/shelters/myagkaya-lapka',
+        '/shelters/pushistoe-serdtse', '/shelters/teply-dom', '/shelters/lapa-pomoschi',
+    }:
+        respond('302 Found', [
+            ('Location', 'https://vkvideo.ru/video807566_169118280'),
+            ('Cache-Control', 'no-store'),
+            ('Content-Length', '0'),
+        ])
+        return [b'']
     status = '200 OK'
     try:
         if env['PATH_INFO'] == '/health':

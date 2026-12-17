@@ -106,12 +106,21 @@ class Session:
         import remembered
         return self.cache_enabled and remembered.location(self.api.url).with_suffix('.catalog').is_file()
 
+    def known_photos(self):
+        if self.cache_enabled:
+            import offline
+            cached = offline.read(self.api.url, self.saved, TABLES)
+            if cached:
+                self.media.update(cached[1]['media'])
+        return list(self.media)
+
     def resume(self, saved):
         import remembered
         uid, token = saved
         self.api.token = token
         try:
-            result = self.api.call('sync', changes=[], quick=self.has_cache())
+            result = self.api.call('sync', changes=[], quick=self.has_cache(),
+                                   previews=True, known=self.known_photos())
             if result.get('uid', uid) != uid or not any(u['id']==uid for u in result['state']['USERS']):
                 raise ValueError('Войдите заново.')
             self.saved = saved
@@ -127,7 +136,9 @@ class Session:
         return data.find_by_id(data.USERS,uid)
 
     def login(self, login=None, password=None, remember=None):
-        result = self.api.call('login', login=login,password=password,remember=bool(remember)) if login else self.api.call('guest',quick=self.has_cache())
+        options = dict(previews=True, known=self.known_photos())
+        result = (self.api.call('login', login=login, password=password, remember=bool(remember), **options)
+                  if login else self.api.call('guest', quick=self.has_cache(), **options))
         self.saved = None
         if remember is not None:
             import remembered
@@ -143,6 +154,16 @@ class Session:
         self.retry_at = self.failures = 0
         self.active = True
         return data.find_by_id(data.USERS,result.get('uid'))
+
+    def original_photo(self, pet_id, digest):
+        client = Client(self.api.url)
+        client.token = self.api.token
+
+        def fetch():
+            result = client.call('pet_photo', id=pet_id)
+            return base64.b64decode(result['image']) if result['digest'] == digest else b''
+
+        return self.pool.submit(fetch)
 
     def encode(self, table, row):
         if not row:
@@ -168,12 +189,14 @@ class Session:
             old = {r['id']:r for r in records}
             for row in rows:
                 if k in ('PETS','USERS'):
-                    if row.get('image'):
-                        row['image'] = self.media[row['image']]
+                    image_key = row.get('image')
+                    encoded = self.media[image_key] if image_key else None
+                    if encoded and not image_key.startswith('preview:'):
+                        row['image'] = encoded
                     path = self.photo(k,row['id'])
                     row['photo'] = path
                     if row.get('image') and old.get(row['id'],{}).get('image') != row['image']:
-                        Path(path).write_bytes(base64.b64decode(row['image']))
+                        Path(path).write_bytes(base64.b64decode(encoded))
                 if row.get('photo_data'):
                     row['photo_data'] = base64.b64decode(self.media[row['photo_data']])
                 obj = old.setdefault(row['id'],{})
@@ -186,6 +209,14 @@ class Session:
         current = snapshot()
         ops = [[k,i,self.encode(k,a),self.encode(k,b)] for k,i,a,b in diff(self.base,current)]
         for k, _, before, after in ops:
+            if k in ('PETS','USERS') and before and after:
+                image = before.get('image') or ''
+                if image.startswith('preview:'):
+                    if after.get('image') == image:
+                        before.pop('image')
+                        after.pop('image')
+                    else:
+                        before['image'] = image.removeprefix('preview:')
             if k == 'MESSAGES' and before and after:
                 # Read receipts do not need the photo to be uploaded again.
                 before.pop('photo_data', None)
@@ -194,11 +225,11 @@ class Session:
 
     def exchange(self, revision, ops, known):
         try:
-            return self.api.call('sync',revision=revision,changes=ops,known=known)
+            return self.api.call('sync',revision=revision,changes=ops,known=known,previews=True)
         except ValueError as exc:
             if not ops or not any(k in ('ADOPTIONS','RENTALS') for k,*_ in ops):
                 raise
-            fresh = self.api.call('sync',known=known)
+            fresh = self.api.call('sync',known=known,previews=True)
             busy = {p['id'] for p in fresh['state']['PETS'] if p['status']=='усыновлён'}
             blocked = {row['pet_id'] for k,i,old,row in ops
                        if k in ('ADOPTIONS','RENTALS') and row and row['pet_id'] in busy}
@@ -262,7 +293,8 @@ class Session:
             client = Client(self.api.url)
             if self.saved:
                 client.token = self.saved[1]
-            self.reconnect = self.pool.submit(client.call,'sync' if self.saved else 'guest')
+            self.reconnect = self.pool.submit(client.call,'sync' if self.saved else 'guest',
+                                              previews=True, known=list(self.media))
             return
         if not self.reconnect.done() or getattr(page,'_form_overlay',None):
             return

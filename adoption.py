@@ -85,7 +85,7 @@ class AdoptionWindow(QWidget):
         self.photoLabel.setCursor(Qt.CursorShape.PointingHandCursor)
         self.form = QFormLayout()
         self.form.setSpacing(10)
-        self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.nameEdit = QLineEdit()
         self.nameEdit.setPlaceholderText('Фамилия и имя; отчество при наличии')
@@ -100,10 +100,27 @@ class AdoptionWindow(QWidget):
         self.cityEdit.setPlaceholderText('Например: Уфа')
         self.housingCombo = QComboBox()
         self.housingCombo.addItems(['Выберите условия', 'Своя квартира', 'Свой дом', 'Съёмное жильё'])
-        for title, field in [('ФИО *', self.nameEdit), ('Дата рождения *', self.birthEdit),
-                             ('Город проживания *', self.cityEdit), ('Условия проживания *', self.housingCombo)]:
+        self.introLabel.setText('Приют рассмотрит заявку и свяжется с вами. Заполните все поля.')
+        self.verticalLayout.removeWidget(self.phoneEdit)
+        self.phoneLabel.hide()
+        self.form.addRow(self.section_title('1. О вас'))
+        for title, field in [('Фамилия и имя', self.nameEdit), ('Телефон для связи', self.phoneEdit),
+                             ('Дата рождения', self.birthEdit), ('Город проживания', self.cityEdit),
+                             ('Условия проживания', self.housingCombo)]:
             self.form.addRow(title, field)
         self.verticalLayout.insertLayout(2, self.form)
+        self.verticalLayout.insertWidget(self.verticalLayout.indexOf(self.reasonLabel),
+                                         self.section_title('2. О будущем доме'))
+        self.reasonLabel.setText('Расскажите, как будете заботиться о питомце')
+        self.reasonEdit.setPlaceholderText('Где он будет жить? Кто будет за ним ухаживать? Есть ли дома другие животные?')
+        self.reasonHint = QLabel('Не менее 20 символов')
+        self.reasonHint.setStyleSheet('color:#526E90;font-size:12px;')
+        self.verticalLayout.insertWidget(self.verticalLayout.indexOf(self.reasonEdit) + 1, self.reasonHint)
+        self.reasonEdit.textChanged.connect(self.update_reason_hint)
+        self.verticalLayout.insertWidget(self.verticalLayout.indexOf(self.sendBtn),
+                                         self.section_title('3. Подтверждения'))
+        self.sendBtn.setText('Отправить заявку в приют')
+        self.backBtn.setText('Назад')
         self.permissionCheck = QCheckBox('Проживающие со мной согласны; при аренде содержание животного разрешено')
         self.careCheck = QCheckBox('Готов(а) обеспечить уход, ветеринарную помощь и предотвращать нежелательное потомство')
         self.contractCheck = QCheckBox('Понимаю: заявка предварительная, передача оформляется отдельно с приютом')
@@ -115,9 +132,7 @@ class AdoptionWindow(QWidget):
         self.consentCheck.setToolTip('Сначала откройте «Согласие на обработку данных» и прочитайте его')
         for widget in (self.permissionCheck, self.careCheck, self.contractCheck, self.consentBtn, self.consentCheck):
             self.verticalLayout.insertWidget(self.verticalLayout.indexOf(self.sendBtn), widget)
-        note = QLabel('Учебная демонстрация: используйте вымышленные данные.\n'
-                      'Паспорт проверяется приютом при личном оформлении передачи.\n'
-                      'Совершеннолетие и условия жилья: правила отбора нашего проекта.')
+        note = QLabel('Для учебной демонстрации используйте вымышленные данные.')
         note.setWordWrap(True)
         note.setStyleSheet('color:#6B7A8C;font-size:12px;')
         self.verticalLayout.insertWidget(self.verticalLayout.indexOf(self.sendBtn), note)
@@ -139,6 +154,7 @@ class AdoptionWindow(QWidget):
             caption.setWordWrap(True)
             caption.setTextFormat(Qt.TextFormat.PlainText)
             caption.setBuddy(checkbox)
+            checkbox.setAccessibleName(text)
             if checkbox is self.consentCheck:
                 self.consentCaption = caption
             row = QHBoxLayout()
@@ -147,6 +163,17 @@ class AdoptionWindow(QWidget):
             position = self.verticalLayout.indexOf(checkbox)
             self.verticalLayout.removeWidget(checkbox)
             self.verticalLayout.insertLayout(position, row)
+
+    @staticmethod
+    def section_title(text):
+        label = QLabel(text)
+        label.setStyleSheet('color:#2E659C;font-size:15px;font-weight:700;')
+        return label
+
+    def update_reason_hint(self):
+        size = len(self.reasonEdit.toPlainText().strip())
+        self.reasonHint.setText(f'{size} / 2000 символов. Минимум — 20.' if size < 20
+                                else f'{size} / 2000 символов')
 
     def close_form(self):
         node = self.parentWidget()
@@ -228,7 +255,9 @@ class AdoptionWindow(QWidget):
             self.consent_read = True
             self.consentCheck.setEnabled(True)
             self.consentCheck.setToolTip('')
-            self.consentCaption.setText('Даю отдельное согласие на обработку данных из анкеты')
+            caption = 'Даю отдельное согласие на обработку данных из анкеты'
+            self.consentCaption.setText(caption)
+            self.consentCheck.setAccessibleName(caption)
 
     def notify(self, text, success=False):
         self.errorLabel.setStyleSheet('color:#1F7A6F;' if success else 'color:#D95C45;')
@@ -240,6 +269,7 @@ class AdoptionWindow(QWidget):
 
     def require(self, condition, message, widget):
         if not condition:
+            self.scrollArea.ensureWidgetVisible(widget)
             widget.setFocus()
             raise ValueError(message)
 

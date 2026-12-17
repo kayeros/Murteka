@@ -146,6 +146,13 @@ class SheltersWindow(QMainWindow):
         self.shelterNameLabel_2.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.verticalLayout_3.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self.shelterInfo.setWordWrap(True)
+        self.addressLabel = QLabel()
+        self.addressLabel.setTextFormat(Qt.TextFormat.PlainText)
+        self.addressLabel.setWordWrap(True)
+        self.addressLabel.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.addressLabel.setStyleSheet(
+            'color:#245681;background:#E6EFF9;border-radius:8px;padding:8px;font-weight:600;')
+        self.verticalLayout_6.insertWidget(self.verticalLayout_6.indexOf(self.shelterInfo), self.addressLabel)
 
         self.user = user
         self.setWindowTitle("Муртека · О приютах")
@@ -196,7 +203,7 @@ class SheltersWindow(QMainWindow):
 
         # Боковое меню (Главная, Мои заявки, Питомцы, Кабинет...) и кнопка "Выйти"
         setup_navigation(self)
-        self.header.setText("Приюты")
+        self.header.setText("Приюты · Уфа")
         self.countLabel.setText(str(self.sheltersList.count()))
 
         # Кнопки контактов открывают ссылку в браузере
@@ -291,7 +298,10 @@ class SheltersWindow(QMainWindow):
                 number.setText(str(sum(p['status'] == status for p in pets)))
             self.allPetsBtn.setText(f'Питомцы  ·  {count}')
             self.complaintBtn.setVisible(self.user['role'] != 'guest' and self.user.get('id') != shelter_id)
-            self.shelterInfo.setText(shelter.get('about') or 'Описание пока не добавлено')
+            about = shelter.get('about') or 'Описание пока не добавлено'
+            address = shelter.get('address')
+            self.addressLabel.setText(f'Адрес: {address}' if address else 'Адрес уточняйте в чате')
+            self.shelterInfo.setText(about)
             phone = shelter.get('phone') or 'Телефон не указан'
             digits = ''.join(c for c in phone if c.isdigit())
             if len(digits) == 11 and digits[0] in '78':

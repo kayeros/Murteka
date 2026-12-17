@@ -84,6 +84,12 @@ def events_for(user):
                     text = 'Заявка одобрена.'
                     if kind == 'Опека':
                         text += ' Срок опеки до ' + display_date(event.get('end')) + '.'
+                    shelter = data.find_by_id(data.USERS, pet['shelter_id']) or {}
+                    address = (shelter.get('address') or '').strip()
+                    if address:
+                        text += f' Ждём вас по адресу: {address}. Согласуйте время встречи в чате.'
+                    elif not owner:
+                        text += ' Уточните адрес и время встречи в чате.'
                 elif state in ('отклонено', 'отклонена'):
                     text = 'Заявка отклонена.'
                     if event.get('reason'):

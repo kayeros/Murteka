@@ -91,7 +91,10 @@ class ShelterWindow(QMainWindow):
     def fit_profile(self):
         scale = getattr(self, 'ui_scale', 1)
         narrow = self.width() / scale < 1160
-        extra = 42 if narrow and self.user['role'] == 'shelter' else 0
+        extra = 0
+        if self.user['role'] == 'shelter':
+            # Адрес занимает отдельную строку под двумя рядами контактов.
+            extra = 64 + (42 if narrow else 0)
         self.profileWidget.setMaximumHeight(round((self.VIEW_HEIGHT + extra) * scale))
 
     def refresh_summary(self):
@@ -685,6 +688,11 @@ class ShelterWindow(QMainWindow):
         view_layout.addWidget(self.viewAbout)
         view_layout.addSpacing(4)
         view_layout.addLayout(grid)
+        address_card, self.viewAddress = self.make_contact_card('Адрес приюта')
+        self.viewAddress.setTextFormat(Qt.TextFormat.PlainText)
+        self.viewAddress.setWordWrap(True)
+        self.viewAddress.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        view_layout.addWidget(address_card)
         self.statsLabel.hide()
         view_layout.insertStretch(0)
         view_layout.addStretch()
@@ -700,6 +708,9 @@ class ShelterWindow(QMainWindow):
         self.editName.setPlaceholderText('Приют «Добрые руки»')
         self.editPhone = QLineEdit()
         self.editPhone.setInputMask('+7(000)000-00-00')
+        self.editAddress = QLineEdit()
+        self.editAddress.setMaxLength(200)
+        self.editAddress.setPlaceholderText('Например: Уфа, ул. Красина, 44')
         self.editSite = QLineEdit()
         self.editSite.setPlaceholderText('example.ru')
         self.editTelegram = QLineEdit()
@@ -709,7 +720,7 @@ class ShelterWindow(QMainWindow):
         self.editAbout = QPlainTextEdit()
         self.editAbout.setPlaceholderText('Пару слов о приюте: чем занимаетесь, где находитесь...')
         self.editAbout.setFixedHeight(64)
-        for field in (self.editName, self.editPhone, self.editSite, self.editTelegram, self.editVk, self.editAbout):
+        for field in (self.editName, self.editPhone, self.editSite, self.editTelegram, self.editVk, self.editAbout, self.editAddress):
             field.setStyleSheet(self.EDIT_FIELD)
 
         edit_layout.addWidget(self.make_field('Название *', self.editName), 0, 0)
@@ -717,6 +728,7 @@ class ShelterWindow(QMainWindow):
         edit_layout.addWidget(self.make_field('Сайт', self.editSite), 1, 0)
         edit_layout.addWidget(self.make_field('Telegram', self.editTelegram), 1, 1)
         edit_layout.addWidget(self.make_field('ВКонтакте', self.editVk), 2, 0)
+        edit_layout.addWidget(self.make_field('Адрес приюта', self.editAddress), 2, 1)
         edit_layout.addWidget(self.make_field('О приюте (до 200 символов)', self.editAbout), 3, 0, 1, 2)
         self.editError = QLabel()
         self.editError.setWordWrap(True)
@@ -754,7 +766,7 @@ class ShelterWindow(QMainWindow):
         self.verticalLayout_10.setSpacing(6)
         self.verticalLayout_10.addStretch(1)  # кнопки идут сразу под фото
         self.profileWidget.setMinimumHeight(self.MIN_HEIGHT)
-        self.profileWidget.setMaximumHeight(self.VIEW_HEIGHT)
+        self.fit_profile()
 
     def shelter_pixmap(self):
         """Своё фото приюта (обрезается в квадрат), а если его нет - логотип целиком"""
@@ -805,6 +817,7 @@ class ShelterWindow(QMainWindow):
         about = self.user.get('about', '')
         self.viewAbout.setText(about)
         self.viewAbout.setVisible(bool(about))
+        self.viewAddress.setText(self.user.get('address') or 'Добавьте адрес через «Редактировать карточку»')
 
         site = self.user.get('site', '')
         tg = self.user.get('telegram', '')
@@ -879,6 +892,7 @@ class ShelterWindow(QMainWindow):
         if self.profileStack.currentIndex() == 0:
             self.editName.setText(self.user['name'])
             self.editPhone.setText(self.user['phone'])
+            self.editAddress.setText(self.user.get('address', ''))
             self.editSite.setText(self.user.get('site', ''))
             self.editTelegram.setText(self.user.get('telegram', ''))
             self.editVk.setText(self.user.get('vk', ''))
@@ -892,7 +906,8 @@ class ShelterWindow(QMainWindow):
         except ValueError as error:
             self.editError.setText('Ошибка: ' + str(error).strip())
             return
-        self.user.update({'name': name, 'phone': phone, 'site': site, 'telegram': tg, 'vk': vk, 'about': about})
+        self.user.update({'name': name, 'phone': phone, 'site': site, 'telegram': tg, 'vk': vk, 'about': about,
+                          'address': self.editAddress.text().strip()})
         self.shelterNameLabel.setText(name)
         self.set_shelter_edit_mode(False)
         self.refresh_shelter_profile()

@@ -17,7 +17,7 @@ def write(url, rows, media, saved, previous=None):
     pets = [{k:p[k] for k in ('id','shelter_id','name','kind','breed','sex','age','age_unit',
                               'description','status','image') if k in p}
             for p in rows['PETS'] if not p.get('archived')]
-    shelters = [{k:s[k] for k in ('id','name','role','image','phone','site','vk','telegram','about') if k in s}
+    shelters = [{k:s[k] for k in ('id','name','role','image','phone','site','vk','telegram','about','address') if k in s}
                 for s in rows['USERS'] if s['role']=='shelter']
     ratings = [dict(shelter_id=r['shelter_id'],rating=r['rating'],id=r['id']) for r in rows['REVIEWS']]
     images = {r['image']:media[r['image']] for r in pets+shelters if r.get('image')}

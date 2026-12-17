@@ -441,7 +441,7 @@ class CatalogWindow(QMainWindow):
         self.clearFavoritesBtn.setVisible(not self.user.get('offline') and self.favorites.isChecked() and bool(favorites))
         self.btnCatalog.setChecked(not self.favorites.isChecked())
         self.setWindowTitle('Муртека · Избранное' if self.favorites.isChecked() else 'Муртека · Главная')
-        self.header.setText('Избранное' if self.favorites.isChecked() else 'Каталог питомцев')
+        self.header.setText('Избранное' if self.favorites.isChecked() else 'Каталог питомцев · Уфа')
         self.countLabel.setText(str(row))
         self.empty.setText('В избранном пока пусто. Добавьте питомца из его карточки.' if
                            self.favorites.isChecked() and not favorites else 'Питомцев не найдено. Попробуйте изменить фильтры.')
