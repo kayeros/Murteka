@@ -51,15 +51,18 @@ class PasswordForm(QWidget):
         show_info(host, 'Пароль изменён', 'При следующем входе используйте новый пароль.')
 
 class RecoveryForm(QWidget):
-    def __init__(self, user=None):
+    def __init__(self, user=None, *, admin_request=False):
         super().__init__()
         from PyQt6.QtCore import QTimer
         self.bind = user is not None
+        self.admin_request = admin_request
         box = QVBoxLayout(self)
         self.message = QLabel('Подтвердите адрес для восстановления доступа.' if self.bind else
                               'Введите логин. Код придёт на заранее привязанную почту.')
         self.message.setWordWrap(True)
         box.addWidget(self.message)
+        if admin_request:
+            self.message.setText('Введите логин, чтобы отправить обращение администратору.')
 
         def field(label, secret=False):
             item = QLineEdit()
@@ -73,7 +76,7 @@ class RecoveryForm(QWidget):
         if self.bind:
             self.target.setText(user.get('email') or '')
             self.proof = field('Текущий пароль', True)
-        self.send = QPushButton('Получить код')
+        self.send = QPushButton('Отправить обращение' if admin_request else 'Получить код')
         self.send.clicked.connect(lambda: self.submit(False))
         box.addWidget(self.send)
         self.code = field('Код из письма')
@@ -115,9 +118,12 @@ class RecoveryForm(QWidget):
                 args['password'] = self.password.text()
         self.confirming = confirm
         op = ('bind_' if self.bind else 'reset_') + ('confirm' if confirm else 'request')
+        if self.admin_request:
+            op = 'feedback_recovery'
         self.message.setText('Ждём ответа сервера…')
         self.setEnabled(False)
-        self.job = online.session.pool.submit(online.session.api.call, op, **args)
+        api = online.Client(online.session.api.url) if self.admin_request else online.session.api
+        self.job = online.session.pool.submit(api.call, op, **args)
         self.timer.start(100)
 
     def finish(self):
@@ -128,7 +134,15 @@ class RecoveryForm(QWidget):
         try:
             self.job.result()
         except (ValueError, OSError) as exc:
-            self.message.setText(str(exc))
+            message = str(exc)
+            if self.admin_request and message.startswith('Сеанс истёк'):
+                message = 'Не удалось отправить обращение. Попробуйте позже.'
+            self.message.setText(message)
+            return
+        if self.admin_request:
+            self.message.setText('Если аккаунт существует, администратор получит обращение.')
+            self.target.hide()
+            self.send.hide()
             return
         if self.confirming:
             self.message.setText('Почта подтверждена.' if self.bind else 'Пароль изменён. Войдите с новым паролем.')

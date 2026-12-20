@@ -37,7 +37,9 @@ def build():
     folder.mkdir(exist_ok=True)
     file = folder/f'MurtekaSetup-{version}.exe'
     shutil.copyfile('dist/MurtekaSetup.exe',file)
-    info = dict(version=version,size=file.stat().st_size,sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+    from updates import RELEASE_NOTES
+    info = dict(version=version,size=file.stat().st_size,sha256=hashlib.sha256(file.read_bytes()).hexdigest(),
+                notes=RELEASE_NOTES)
     with tempfile.TemporaryDirectory() as d:
         signer = Path(d)/'Sign.exe'
         subprocess.run([compiler,'/nologo','/r:System.Security.dll','/define:SIGN','/out:'+str(signer),'Release.cs'],check=True)

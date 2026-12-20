@@ -179,6 +179,15 @@ class PetCardWindow(QWidget):
             self.set_read_only(True)
             self.adoptBtn.setVisible(not self.user.get('offline'))
             self.rentBtn.setVisible(not self.user.get('offline'))
+            reason = self.request_reason()
+            self.adoptBtn.setEnabled(not reason)
+            self.rentBtn.setEnabled(not reason)
+            self.rentBtn.setStyleSheet(self.rentBtn.styleSheet() +
+                                      'QPushButton:disabled{background:#B0BEC5;color:white;border-color:#B0BEC5;}')
+            if reason and not self.user.get('offline'):
+                hint = QLabel(reason, objectName='requestUnavailable')
+                hint.setWordWrap(True)
+                self.rootLayout.insertWidget(self.rootLayout.indexOf(self.errorLabel), hint)
         else:
             # Если зашел приют:
             self.adoptBtn.hide()
@@ -308,14 +317,17 @@ class PetCardWindow(QWidget):
             self.photoLabel.unsetCursor()
             self.photoLabel.setToolTip('')
 
+    def request_reason(self):
+        return test_data.request_unavailable_reason(test_data.find_by_id(test_data.PETS, self.pet_id))
+
     def open_adoption(self):
         """Форма заявки на усыновление поверх главного окна (карточка при этом закрывается)"""
-        if self.pet_id is not None:
+        if not self.request_reason():
             show_form(self.window(), AdoptionWindow(self.user, self.pet_id), 'ЗАЯВКА НА УСЫНОВЛЕНИЕ', max_size=(560, 760), fit_content=True)
 
     def open_rental(self):
         """Форма заявки на опеку поверх главного окна (карточка при этом закрывается)"""
-        if self.pet_id is not None:
+        if not self.request_reason():
             show_form(self.window(), RentalWindow(self.user, self.pet_id), 'ЗАЯВКА НА ОПЕКУ', max_size=(560, 760), fit_content=True)
 
     def add_shelter_logo(self):
@@ -402,7 +414,8 @@ class PetCardWindow(QWidget):
         if pet:
             self.nameEdit.setText(pet['name'])
             self.breedEdit.setText(pet['breed'])
-            self.ageEdit.setText(str(pet['age']))
+            age = test_data.pet_age_value(pet)
+            self.ageEdit.setText('' if age is None else str(age))
             self.ageUnit.setCurrentIndex(int(pet.get('age_unit') == 'months'))
             self.archive.setChecked(bool(pet.get('archived')))
             if pet['status'] in ('на опеке', 'усыновлён'):

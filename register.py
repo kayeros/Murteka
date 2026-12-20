@@ -3,12 +3,47 @@ import sys
 import os
 
 from PyQt6 import uic
-from PyQt6.QtWidgets import QApplication, QWidget
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PyQt6.QtWidgets import QApplication, QLineEdit, QWidget
 
 import test_data
 from validators import check_account_phone, check_name, check_no_special, check_new_password
 from ux import EnterFlow
 from PyQt6.QtCore import Qt
+
+
+def password_eye(visible):
+    pixmap = QPixmap(22, 18)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QPen(QColor('#2E659C'), 1.6))
+    painter.drawEllipse(2, 4, 18, 10)
+    painter.drawEllipse(8, 6, 6, 6)
+    if visible:
+        painter.drawLine(3, 16, 19, 2)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def add_password_eye(edit):
+    action = edit.addAction(password_eye(False), QLineEdit.ActionPosition.TrailingPosition)
+    action.setCheckable(True)
+    action.setText('Показать пароль')
+
+    def toggle(visible):
+        edit.setEchoMode(QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password)
+        action.setIcon(password_eye(visible))
+        action.setText('Скрыть пароль' if visible else 'Показать пароль')
+
+    def reset_if_empty(text):
+        if not text:
+            action.setChecked(False)
+
+    action.toggled.connect(toggle)
+    edit.textChanged.connect(reset_if_empty)
+    return action
+
 
 class RegisterWindow(QWidget):
 
@@ -17,6 +52,7 @@ class RegisterWindow(QWidget):
         with open('style.qss', encoding='utf-8') as f:
             self.setStyleSheet(f.read())
         uic.loadUi("register.ui", self)
+        self.password_actions = [add_password_eye(self.passwordEdit), add_password_eye(self.password2Edit)]
         self.login_window = login_window
         self.shelterRadio.toggled.connect(self.update_name_field)
         self.update_name_field(self.shelterRadio.isChecked())
@@ -25,6 +61,14 @@ class RegisterWindow(QWidget):
         # Enter фиксирует поле, второй Enter переходит дальше (на последнем - регистрирует)
         self.enter_flow = EnterFlow([self.loginEdit, self.nameEdit, self.phoneEdit,
                                      self.passwordEdit, self.password2Edit], on_last=self.register)
+
+    def hide_passwords(self):
+        for action in self.password_actions:
+            action.setChecked(False)
+
+    def hideEvent(self, event):
+        self.hide_passwords()
+        super().hideEvent(event)
 
     def update_name_field(self, shelter):
         self.label_3.setText('Название' if shelter else 'Имя')
@@ -37,6 +81,7 @@ class RegisterWindow(QWidget):
 
     def clear_fields(self):
         """Esc: очищает все поля и сообщение"""
+        self.hide_passwords()
         for edit in (self.loginEdit, self.nameEdit, self.phoneEdit, self.passwordEdit, self.password2Edit):
             edit.clear()
         self.userRadio.setChecked(True)
@@ -120,6 +165,7 @@ class RegisterWindow(QWidget):
                     'phone': phone,
                 })
 
+            self.hide_passwords()
             self.errorLabel.setStyleSheet('color: green;')
             self.errorLabel.setText('Теперь можно войти с вашим логином и паролем.')
             self.registerBtn.setEnabled(False)

@@ -371,6 +371,13 @@ MyPetsWindow #contentWidget QPushButton {
 }
 QPushButton:pressed  { background-color: #24527F; }
 QPushButton:disabled { background-color: #B0BEC5; color: #FFFFFF; }
+QLabel#requestUnavailable {
+    background: #F9E3DF;
+    color: #87392F;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: bold;
+}
 
 /* --- КНОПКИ: второстепенные (бежевые) --- */
 LoginWindow QPushButton#registerBtn,

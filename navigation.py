@@ -251,6 +251,9 @@ def setup_navigation(window):
     apply_role_menu(window)
     from inbox import install_tools
     install_tools(window)
+    if online.session and window.user['role'] != 'guest' and not window.user.get('offline'):
+        from feedback import install_feedback
+        install_feedback(window, online.session)
     from sizing import WindowScale
     window.scaling = WindowScale(window)
     for name in ('btnCatalog', 'btnShelters', 'btnMyPets',

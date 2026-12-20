@@ -1,9 +1,10 @@
 import sys
 import os
 from PyQt6 import uic
-from PyQt6.QtWidgets import QPushButton, QStackedWidget, QHBoxLayout
+from PyQt6.QtWidgets import QComboBox, QPushButton, QStackedWidget, QHBoxLayout
 from PyQt6.QtWidgets import QStyledItemDelegate, QStyle
-from PyQt6.QtCore import QEvent, QRect
+from PyQt6.QtCore import QCollator, QEvent, QLocale, QRect
+from functools import cmp_to_key
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QApplication, QMainWindow, QTableWidgetItem, QHeaderView, QLabel
 from PyQt6.QtGui import QIcon, QPen, QPixmap, QPainter, QPainterPath, QColor, QFont
 from PyQt6.QtCore import Qt
@@ -307,12 +308,33 @@ class CatalogWindow(QMainWindow):
         self.empty = QLabel('Питомцев не найдено. Попробуйте изменить фильтры.')
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.pages.addWidget(self.empty)
-        self.gridLayout_3.addWidget(self.pages, 2, 0, 1, 2)
-        self.gridLayout_3.setRowStretch(2, 1)
+        filters = self.gridLayout_3.itemAtPosition(1, 1).layout()
+        self.gridLayout_3.removeItem(filters)
+        self.gridLayout_3.removeItem(self.verticalLayout_3)
+        self.gridLayout_3.addLayout(self.verticalLayout_3, 1, 0, 1, 2)
+        self.gridLayout_3.addLayout(filters, 2, 0, 1, 2)
+        self.gridLayout_3.addWidget(self.pages, 3, 0, 1, 2)
+        self.gridLayout_3.setRowStretch(2, 0)
+        self.gridLayout_3.setRowStretch(3, 1)
         self.gridLayout_3.setColumnStretch(0, 1)
         self.searchEdit.setClearButtonEnabled(True)
         self.searchEdit.setPlaceholderText('Кличка или порода')
         self.searchEdit.setToolTip('Поиск по кличке и породе · Ctrl+F')
+        self.sortOrder = QComboBox()
+        self.sortOrder.setAccessibleName('Сортировка питомцев')
+        self.sortOrder.addItems(['По умолчанию', 'Возраст: сначала младшие', 'Возраст: сначала старшие',
+                                 'Приют: А–Я', 'Приют: Я–А'])
+        self.sortOrder.setToolTip('Сортировка питомцев')
+        filters.addStretch()
+        filters.addWidget(self.sortOrder)
+        self.sortOrder.currentIndexChanged.connect(self.load_pets)
+        self.requestHint = QLabel(objectName='requestUnavailable')
+        self.requestHint.setWordWrap(True)
+        actions = self.gridLayout_3.itemAtPosition(4, 0).layout()
+        self.gridLayout_3.removeItem(actions)
+        self.gridLayout_3.addWidget(self.requestHint, 4, 0, 1, 2)
+        self.gridLayout_3.addLayout(actions, 5, 0, 1, 2)
+        self.petsTable.itemSelectionChanged.connect(self.update_request_actions)
         self.petsTable.setItemDelegate(CatalogRows(self.petsTable))
         self.petsTable.setAlternatingRowColors(False)
         self.petsTable.horizontalHeader().setStretchLastSection(False)
@@ -417,7 +439,7 @@ class CatalogWindow(QMainWindow):
         row = 0
         search = self.searchEdit.text().strip().lower()
 
-        for pet in test_data.PETS:
+        for pet in self.sorted_pets():
             if pet.get('archived'): continue
             if self.favorites.isChecked() and pet['id'] not in favorites: continue
             # Фильтры
@@ -449,6 +471,39 @@ class CatalogWindow(QMainWindow):
         self.statusbar.clearMessage()
         shelter = test_data.find_by_id(test_data.USERS, self.shelter_filter)
         self.searchEdit.setPlaceholderText(f"Поиск · {shelter['name']}" if shelter else 'Кличка или порода')
+        self.update_request_actions()
+
+    def sorted_pets(self):
+        order = self.sortOrder.currentIndex()
+        if order in (1, 2):
+            def age_key(pet):
+                age = test_data.pet_age_value(pet)
+                months = (age or 0) * (1 if pet.get('age_unit') == 'months' else 12)
+                return age is None, months if order == 1 else -months
+
+            return sorted(test_data.PETS, key=age_key)
+        if order in (3, 4):
+            collator = QCollator(QLocale('ru_RU'))
+            collator.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            names = {u['id']: u['name'] for u in test_data.USERS if u['role'] == 'shelter'}
+            shelter_ids = dict.fromkeys(pet['shelter_id'] for pet in test_data.PETS)
+            def compare(left, right):
+                return collator.compare(names.get(left, ''), names.get(right, ''))
+
+            ordered = sorted(shelter_ids, key=cmp_to_key(compare), reverse=order == 4)
+            positions = {identity: index for index, identity in enumerate(ordered)}
+            return sorted(test_data.PETS, key=lambda pet: positions[pet['shelter_id']])
+        return test_data.PETS
+
+    def update_request_actions(self):
+        selected = self.petsTable.selectionModel().selectedRows()
+        item = self.petsTable.item(selected[0].row(), 0) if len(selected) == 1 else None
+        pet = test_data.find_by_id(test_data.PETS, item.data(Qt.ItemDataRole.UserRole)) if item else None
+        reason = test_data.request_unavailable_reason(pet) if pet else ''
+        self.rentBtn.setEnabled(not reason)
+        self.adoptBtn.setEnabled(not reason)
+        self.requestHint.setText(reason)
+        self.requestHint.setVisible(bool(reason) and self.user['role'] != 'shelter' and not self.user.get('offline'))
 
     def favorite_cell(self, pet, favorite):
         cell = QWidget()
@@ -594,9 +649,9 @@ class CatalogWindow(QMainWindow):
 
     def check_pet_free(self, pet_id):
         """Заявку можно подать только на свободного питомца: проверяем до открытия формы."""
-        pet = next((p for p in test_data.PETS if p.get('id') == pet_id), None)
-        if pet is not None and pet.get('status') != 'свободен':
-            raise ValueError(f"{pet['name']} сейчас {pet['status']}, заявку подать нельзя")
+        reason = test_data.request_unavailable_reason(test_data.find_by_id(test_data.PETS, pet_id))
+        if reason:
+            raise ValueError(reason)
 
     def ask_login(self):
         """Гость не может подавать заявки: подсказываем, что делать"""

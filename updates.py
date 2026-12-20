@@ -15,7 +15,12 @@ from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QProgressBar, QVB
 from online import NoRedirect
 from overlay import show_form
 
-VERSION = '1.3.6'
+VERSION = '1.3.10'
+RELEASE_NOTES = (
+    '• Пароль можно показать при входе и регистрации.\n'
+    '• В «Обратной связи» можно отправлять обращения с фото.\n'
+    '• Питомцев можно сортировать по возрасту или приюту.'
+)
 BASE = 'https://murteka.pythonanywhere.com/updates/'
 pool = ThreadPoolExecutor(1)
 
@@ -125,7 +130,7 @@ class Updates(QObject):
             self.prompt.stop()
         panel = UpdatePanel(self)
         return show_form(host, panel, 'Доступно обновление' if self.info else 'Обновления',
-                         max_size=(490,410))
+                         max_size=(510,510))
 
     def start(self, fetch=False):
         if self.job:
@@ -206,6 +211,11 @@ class UpdatePanel(QWidget):
         self.detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.detail.setStyleSheet('background:#E6EFFD;color:#30669B;border-radius:10px;padding:7px;font-size:14px')
         box.addWidget(self.detail)
+        self.notes = QLabel()
+        self.notes.setTextFormat(Qt.TextFormat.PlainText)
+        self.notes.setWordWrap(True)
+        self.notes.setStyleSheet('background:white;color:#25496D;padding:10px;border-radius:10px;font-size:14px')
+        box.addWidget(self.notes)
         self.label = QLabel()
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.label.setStyleSheet('color:#486280;font-size:14px;padding:3px')
@@ -236,6 +246,10 @@ class UpdatePanel(QWidget):
         s = self.service
         self.heading.setText('Муртека '+(s.info['version'] if s.info else VERSION))
         self.detail.setVisible(bool(s.info))
+        notes = s.info.get('notes') if s.info else RELEASE_NOTES
+        self.notes.setVisible(isinstance(notes, str) and bool(notes.strip()) and not s.job)
+        if isinstance(notes, str):
+            self.notes.setText('Что нового\n' + notes.strip()[:300])
         self.later.setVisible(bool(s.info) and not s.job)
         if s.info:
             self.detail.setText(f"Сейчас у вас {VERSION}    •    Загрузка {s.info['size']/1048576:.1f} МБ")

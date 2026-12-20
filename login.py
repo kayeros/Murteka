@@ -5,7 +5,7 @@ from PyQt6 import uic
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt, QTimer, QElapsedTimer
 from PyQt6.QtWidgets import QApplication, QWidget, QProgressBar
-from register import RegisterWindow
+from register import RegisterWindow, add_password_eye
 from overlay import show_form
 from catalog import CatalogWindow
 from navigation import Workspace, show_centered
@@ -23,6 +23,7 @@ class LoginWindow(QWidget):
     def __init__(self):
         super().__init__()
         uic.loadUi('login.ui', self)
+        self.password_eye = add_password_eye(self.passwordEdit)
         self.pending_login = None
         self.elapsed = QElapsedTimer()
         self.poll = QTimer(self)
@@ -60,6 +61,10 @@ class LoginWindow(QWidget):
                 self.start_login(saved=saved)
         # Enter фиксирует поле, второй Enter переходит дальше (на пароле - входит)
         self.enter_flow = EnterFlow([self.loginEdit, self.passwordEdit], on_last=self.login)
+
+    def hideEvent(self, event):
+        self.password_eye.setChecked(False)
+        super().hideEvent(event)
 
     def clear_fields(self):
         """Esc: очищает поля и сообщение об ошибке"""
@@ -173,7 +178,7 @@ class LoginWindow(QWidget):
     def forgot_password(self):
         if online.session:
             from account import RecoveryForm
-            form = RecoveryForm()
+            form = RecoveryForm(admin_request=True)
             form.target.setText(self.loginEdit.text())
             show_form(self, form, 'Восстановление пароля', max_size=(490, 510), grow_host_to=(510, 550))
             return

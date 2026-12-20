@@ -16,7 +16,7 @@ import time
 from wsgiref.simple_server import WSGIServer
 
 from contextlib import closing
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from validators import check_account_phone, check_name, check_no_special, check_new_password
@@ -64,11 +64,11 @@ def view(state, user):
                       or any(r['pet_id'] == p['id'] for k in ('RENTALS','ADOPTIONS') for r in result[k])]
     result['REVIEWS'] = state['REVIEWS']
     result['MESSAGES'] = [m for m in state['MESSAGES'] if uid in (m['recipient_id'], m['sender_id'])]
-    result['COMPLAINTS'] = [c for c in state['COMPLAINTS'] if c['user_id'] == uid or user.get('moderator')]
+    result['COMPLAINTS'] = [c for c in state['COMPLAINTS'] if c['user_id'] == uid]
     authors = {r['user_id'] for r in state['REVIEWS']}
     for row in state['USERS']:
         if row['id'] == uid:
-            public = set(row) - {'salt','digest'}
+            public = set(row) - {'salt','digest','moderator'}
         elif row['role'] == 'shelter':
             public = {'id','role','name','phone','site','telegram','vk','about','image','address'}
         elif row['id'] in linked:
@@ -85,6 +85,152 @@ def view(state, user):
             public.update(('telegram','public_telegram'))
         result['USERS'].append({k: row[k] for k in public if k in row})
     return result
+
+
+def is_admin(user):
+    logins = os.getenv('MURTEKA_ADMIN_LOGINS', '').casefold().split(',')
+    return user.get('role') == 'user' and user['login'].casefold() in {login.strip() for login in logins}
+
+
+def audit(con, user, action, target=''):
+    run(con, 'INSERT INTO audit VALUES(?,?,?,?,?,?)',
+        (secrets.token_hex(16), datetime.now(timezone.utc).isoformat(), user['id'], user['login'], action, target))
+
+
+def request_account_help(con, payload, users):
+    login = payload['login'].strip().casefold()
+    require(0 < len(login) <= 64)
+    user = next((row for row in users if row['login'].casefold() == login), None)
+    if user:
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(hours=1)).isoformat()
+        category = 'Восстановление доступа'
+        recent = run(con, 'SELECT 1 FROM feedback WHERE uid=? AND category=? AND at>=? LIMIT 1',
+                     (user['id'], category, cutoff)).fetchone()
+        if not recent:
+            ticket = secrets.token_hex(16)
+            run(con, 'INSERT INTO feedback VALUES(?,?,?,?,?,?,?,?)',
+                (ticket, user['id'], now.isoformat(), category,
+                 'Пользователь не может войти. Личность отправителя не подтверждена.', 'Новая', '', None))
+            audit(con, dict(id=0, login=''), 'Запрос восстановления без входа', '@' + user['login'])
+    return {'ok': True}
+
+
+AUDIT_OBJECTS = {
+    'USERS': 'Профиль', 'PETS': 'Питомец', 'RENTALS': 'Заявка на опеку',
+    'ADOPTIONS': 'Заявка на усыновление', 'REVIEWS': 'Отзыв',
+    'COMPLAINTS': 'Жалоба', 'MESSAGES': 'Сообщение',
+}
+
+
+def audit_change(con, actor, state, table, row, previous):
+    before = json.loads(previous) if previous else {}
+    action = 'Добавлено' if previous is None else 'Изменено'
+    target = f"{AUDIT_OBJECTS[table]} №{row['id']}"
+    if table in ('RENTALS', 'ADOPTIONS'):
+        pet = next(p for p in state['PETS'] if p['id'] == row['pet_id'])
+        shelter = next(u for u in state['USERS'] if u['id'] == pet['shelter_id'])
+        applicant = next(u for u in state['USERS'] if u['id'] == row['user_id'])
+        target += f" · @{applicant['login']} · {pet['name']} · {shelter['name']}"
+        if previous is None:
+            action = 'Подана заявка'
+        if row['status'] != before.get('status'):
+            action += ' · ' + row['status']
+    elif table == 'PETS':
+        target += ' · ' + row['name']
+        if row['status'] != before.get('status'):
+            action += ' · ' + row['status']
+    elif table == 'MESSAGES' and previous is None:
+        action = 'Отправлено сообщение'
+        peer = next(u for u in state['USERS'] if u['id'] == row['recipient_id'])
+        target += ' · получатель @' + peer['login']
+    audit(con, actor, action, target)
+
+
+def support(con, op, payload, me, state):
+    require(me, 'Войдите заново.')
+    admin = is_admin(me)
+    if op == 'feedback_send':
+        category, message = payload['category'], payload['message'].strip()
+        require(category in ('Ошибка', 'Предложение', 'Жалоба', 'Другое') and 0 < len(message) <= 2000)
+        ticket = payload['ticket']
+        require(isinstance(ticket, str) and re.fullmatch(r'[0-9a-f]{32}', ticket))
+        photo = payload.get('photo', '')
+        require(isinstance(photo, str) and len(photo) <= 699052, 'Фото должно быть до 512 КБ.')
+        if photo:
+            raw = base64.b64decode(photo, validate=True)
+            require(len(raw) <= 512*1024 and raw.startswith(b'\xff\xd8\xff') and raw.endswith(b'\xff\xd9'),
+                    'Нужна фотография JPEG до 512 КБ.')
+        existing = run(con, 'SELECT uid, category, message FROM feedback WHERE id=?', (ticket,)).fetchone()
+        if existing:
+            require(tuple(existing) == (me['id'], category, message))
+            stored = run(con, 'SELECT photo FROM feedback_photos WHERE ticket=?', (ticket,)).fetchone()
+            require((stored[0] if stored else '') == photo)
+            return {}
+        run(con, 'INSERT INTO feedback VALUES(?,?,?,?,?,?,?,?)',
+            (ticket, me['id'], datetime.now(timezone.utc).isoformat(), category, message, 'Новая', '', None))
+        if photo:
+            run(con, 'INSERT INTO feedback_photos VALUES(?,?)', (ticket, photo))
+        audit(con, me, 'Отправлено обращение', ticket)
+        return {}
+    if op == 'feedback_photo':
+        row = run(con, 'SELECT f.uid, p.photo FROM feedback f JOIN feedback_photos p ON p.ticket=f.id WHERE f.id=?',
+                  (payload['ticket'],)).fetchone()
+        require(row and (row[0] == me['id'] or admin), 'Фото недоступно.')
+        return {'photo': row[1]}
+    if op == 'feedback_audit':
+        require(admin, 'Доступно администраторам.')
+        offset = payload.get('offset', 0)
+        require(type(offset) is int and 0 <= offset <= 10000000)
+        login = payload.get('login', '').strip().casefold()
+        require(len(login) <= 64)
+        if login:
+            rows = run(con, 'SELECT at, actor, action, target FROM audit WHERE LOWER(actor)=? ORDER BY at DESC, id DESC LIMIT 101 OFFSET ?',
+                       (login, offset)).fetchall()
+        else:
+            rows = run(con, 'SELECT at, actor, action, target FROM audit ORDER BY at DESC, id DESC LIMIT 101 OFFSET ?', (offset,)).fetchall()
+        return dict(entries=[dict(zip(('at','actor','action','target'), row)) for row in rows[:100]], more=len(rows)>100)
+    if op == 'feedback_reply':
+        require(admin, 'Доступно администраторам.')
+        status, reply = payload['status'], payload['reply'].strip()
+        require(status in ('Новая', 'В работе', 'Закрыта') and 0 < len(reply) <= 2000)
+        ticket = payload['ticket']
+        if payload['source'] == 'complaint':
+            complaint = next((row for row in state['COMPLAINTS'] if row['id'] == ticket), None)
+            require(complaint, 'Жалоба не найдена.')
+            require((complaint['status'], complaint.get('reply', '')) == (payload['previous_status'], payload['previous_reply']),
+                    'Обращение уже изменилось. Обновите список.')
+            complaint.update(status=status, reply=reply, reviewer_id=me['id'])
+            run(con, "UPDATE records SET body=? WHERE kind='COMPLAINTS' AND id=?",
+                (json.dumps(complaint, ensure_ascii=False, sort_keys=True), ticket))
+            con.execute('UPDATE revision SET version=version+1')
+        else:
+            require(payload['source'] == 'feedback')
+            updated = run(con, 'UPDATE feedback SET status=?, reply=?, reviewer_id=? WHERE id=? AND status=? AND reply=?',
+                          (status, reply, me['id'], ticket, payload['previous_status'], payload['previous_reply']))
+            require(updated.rowcount == 1, 'Обращение уже изменилось. Обновите список.')
+        audit(con, me, 'Ответ на обращение · ' + status, f"{payload['source']}:{ticket}")
+        return {}
+    require(op == 'feedback_list')
+    queue = payload.get('queue') is True
+    require(not queue or admin, 'Доступно администраторам.')
+    sql = ('SELECT f.id, f.uid, f.at, f.category, f.message, f.status, f.reply, p.ticket IS NOT NULL '
+           'FROM feedback f LEFT JOIN feedback_photos p ON p.ticket=f.id')
+    rows = run(con, sql if queue else sql + ' WHERE f.uid=?', () if queue else (me['id'],))
+    tickets = [dict(zip(('id','uid','at','category','message','status','reply','has_photo'), row), source='feedback')
+               for row in rows]
+    names = {u['id']: u['name'] for u in state['USERS'] if u['role'] == 'shelter'}
+    for row in state['COMPLAINTS']:
+        if queue or row['user_id'] == me['id']:
+            tickets.append(dict(id=row['id'], uid=row['user_id'], at=row.get('submitted_on', ''),
+                                category='Жалоба на приют · ' + names.get(row['shelter_id'], str(row['shelter_id'])),
+                                message=row['reason'] + '\n' + row['text'], status=row['status'],
+                                reply=row.get('reply', ''), source='complaint'))
+    if queue:
+        logins = {u['id']: u['login'] for u in state['USERS']}
+        for ticket in tickets:
+            ticket['author'] = logins.get(ticket['uid'], str(ticket['uid']))
+    return dict(tickets=sorted(tickets, key=lambda row: row['at'], reverse=True), admin=admin, photos=True)
 
 
 def apply(state, user, table, identity, before, after):
@@ -186,14 +332,15 @@ def apply(state, user, table, identity, before, after):
     else:
         require(any(p['role']=='shelter' and p['id']==row['shelter_id'] for p in state['USERS']))
         if table == 'COMPLAINTS' and old:
-            require(user.get('moderator') and fields <= {'status','reply','reviewer_id'} and row['user_id'] != uid)
+            require(False, 'Обрабатывайте жалобы в разделе «Обратная связь».')
         else:
             require(not shelter and row['user_id'] == uid and (not old or old['user_id'] == uid))
             require(not any(r['id'] != identity and r['user_id']==uid and r['shelter_id']==row['shelter_id'] for r in rows))
             if table == 'REVIEWS':
                 require(fields <= {'id','user_id','shelter_id','rating','text','photo_data'} and 1 <= row['rating'] <= 5)
             else:
-                require(row['status']=='Новая' and 'reply' not in row)
+                require(fields <= {'id','user_id','shelter_id','status','reason','text','submitted_on'}
+                        and row['status'] == 'Новая' and 0 < len(row['text'].strip()) <= 500)
     if old is None:
         rows.append(row)
     else:
@@ -226,6 +373,10 @@ def init():
         con.execute('CREATE TABLE IF NOT EXISTS media (digest TEXT PRIMARY KEY, content TEXT NOT NULL)')
         con.execute('CREATE TABLE IF NOT EXISTS sessions (key_hash TEXT PRIMARY KEY, uid INTEGER, expires BIGINT)')
         con.execute('CREATE TABLE IF NOT EXISTS revision (id INTEGER PRIMARY KEY, version BIGINT)')
+        con.execute('CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, uid INTEGER, at TEXT, category TEXT, message TEXT, status TEXT, reply TEXT, reviewer_id INTEGER)')
+        con.execute('CREATE TABLE IF NOT EXISTS feedback_photos (ticket TEXT PRIMARY KEY, photo TEXT NOT NULL)')
+        con.execute('CREATE TABLE IF NOT EXISTS audit (id TEXT PRIMARY KEY, at TEXT, uid INTEGER, actor TEXT, action TEXT, target TEXT)')
+        con.execute('CREATE INDEX IF NOT EXISTS audit_at ON audit(at, id)')
         con.execute('INSERT INTO revision VALUES(1,0) ON CONFLICT DO NOTHING')
 
 
@@ -277,7 +428,7 @@ def process(con, op, payload, token):
         con.execute('LOCK TABLE revision IN EXCLUSIVE MODE')
     revision = con.execute('SELECT version FROM revision WHERE id=1').fetchone()[0]
     user_id = None
-    if op not in ('register','login','guest','reset_request','reset_confirm') and (op != 'pet_photo' or token):
+    if op not in ('register','login','guest','reset_request','reset_confirm','feedback_recovery') and (op != 'pet_photo' or token):
         hashed = hashlib.sha256(token.encode()).hexdigest()
         session = run(con,'SELECT uid FROM sessions WHERE key_hash=? AND expires>?',(hashed, int(time.time()))).fetchone()
         require(session, 'Сеанс истёк. Войдите заново.')
@@ -294,6 +445,10 @@ def process(con, op, payload, token):
         original[table,identity] = raw
     users = state['USERS']
     me = next((u for u in users if u['id'] == user_id), {})
+    if op == 'feedback_recovery':
+        return request_account_help(con, payload, users)
+    if op in ('feedback_send','feedback_reply','feedback_list','feedback_audit','feedback_photo'):
+        return support(con, op, payload, me, state)
     result = {}
     if op == 'pet_photo':
         pet = next((p for p in view(state, me)['PETS'] if p['id'] == payload.get('id')), None)
@@ -302,7 +457,11 @@ def process(con, op, payload, token):
         require(photo, 'Фото недоступно')
         return dict(image=photo[0],digest=pet['image'])
     if op in ('reset_request','reset_confirm','bind_request','bind_confirm'):
-        return server_mail.handle(con,op,payload,me,users,run,verify,password_fields)
+        result = server_mail.handle(con,op,payload,me,users,run,verify,password_fields)
+        if op == 'reset_confirm' and result.get('ok'):
+            account = next(u for u in users if u['login'].casefold() == payload['login'].strip().casefold())
+            audit(con, account, 'Пароль восстановлен по почте')
+        return result
     if op in ('login','register'):
         login = payload['login'].strip()
         match = next((u for u in users if u['login'].casefold()==login.casefold()),None)
@@ -316,6 +475,7 @@ def process(con, op, payload, token):
             check_account_phone(payload['phone'], users)
             users.append(dict(id=len(users)+1, login=login, role=role, name=name, phone=payload['phone'],
                               **password_fields(payload['password'])))
+            audit(con, users[-1], 'Регистрация')
         else:
             verify(match, payload['password'])
             me = match
@@ -323,11 +483,13 @@ def process(con, op, payload, token):
             run(con,'DELETE FROM sessions WHERE expires<=?', (int(time.time()),))
             run(con,'INSERT INTO sessions VALUES(?,?,?)',(hashlib.sha256(key.encode()).hexdigest(),me['id'],int(time.time())+86400*(30 if payload.get('remember') is True else 1)))
             result.update(token=key, uid=me['id'])
+            audit(con, me, 'Вход')
     elif op == 'password':
         verify(me, payload['proof'])
         me.update(password_fields(payload['password']))
         run(con,'DELETE FROM mail_codes WHERE uid=?',(user_id,))
         run(con,'DELETE FROM sessions WHERE uid=? AND key_hash<>?',(user_id,hashed))
+        audit(con, me, 'Пароль изменён')
     elif op == 'sync':
         for table, identity, before, after in payload.get('changes', []):
             pack_media(con, table, before, False)
@@ -361,12 +523,17 @@ def process(con, op, payload, token):
     for table, rows in changed_tables:
         for row in rows:
             raw = json.dumps(row, ensure_ascii=False, sort_keys=True)
-            if raw != original.pop((table,row['id']),None):
+            previous = original.pop((table,row['id']),None)
+            if raw != previous:
                 run(con,'INSERT INTO records VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body',
                     (table,row['id'],raw))
+                if op == 'sync':
+                    audit_change(con, me, state, table, row, previous)
                 dirty = True
     for pair in original:
         run(con,'DELETE FROM records WHERE kind=? AND id=?',pair)
+        if op == 'sync':
+            audit(con, me, 'Удаление записи', f'{AUDIT_OBJECTS[pair[0]]} №{pair[1]}')
         dirty = True
     if dirty:
         if any(k in ('USERS','PETS','REVIEWS') for k,i,b,a in payload.get('changes', [])):

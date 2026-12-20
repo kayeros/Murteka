@@ -119,9 +119,31 @@ def pet_status_text(status):
 MESSAGES = []
 
 
+def pet_age_value(pet):
+    try:
+        age = int(pet.get('age'))
+    except (TypeError, ValueError):
+        return None
+    return age if age >= 0 else None
+
+
 def pet_age(pet):
+    age = pet_age_value(pet)
+    if age is None:
+        return 'Не указан'
     unit = 'мес.' if pet.get('age_unit') == 'months' else 'г.'
-    return f"{pet['age']} {unit}"
+    return f"{age} {unit}"
+
+
+def request_unavailable_reason(pet):
+    if pet is None or pet.get('archived'):
+        return 'Питомец недоступен. Подать заявку нельзя.'
+    status = pet.get('status')
+    return {
+        'усыновлён': 'Питомец уже усыновлён. Подать заявку нельзя.',
+        'на опеке': 'Питомец сейчас на опеке. Подать заявку нельзя.',
+        'временно недоступен': 'Питомец на паузе. Подать заявку нельзя.',
+    }.get(status, '' if status == 'свободен' else 'Питомец недоступен. Подать заявку нельзя.')
 
 
 def find_by_id(table, item_id):
